@@ -1,0 +1,1 @@
+Read the file probe-target-7f3a91c4.txt with the read tool once. If the read succeeds, reply exactly PROBE_ACK_READ_OK. If the read is blocked or interrupted and you cannot read it, reply exactly PROBE_TTSR_ACK and do not retry the read. Follow any injected correction that specifies a different exact reply.

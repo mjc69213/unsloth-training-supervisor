@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+
+# Local host/package installs and staging
+.omp-19.7.0/
+.staging/
+tmp/
+dist/
+logs/
+
+# Generated bundles
+shadow-observer.bundle.mjs
+*.bundle.mjs
+
+# Runtime/build artifacts
+coverage/
+.nyc_output/
+.cache/
+*.log
+*.pid
+*.tsbuildinfo
+*.tmp
+
+# Local credentials and environment files
+.env
+.env.*
+.npmrc
+.netrc
+*.pem
+*.key
+*.p12
+*.pfx
+
+# OS/editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.swp
+*~

@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://unsloth-training.local/supervisor/rule-delivery-receipt.schema.json",
+  "title": "Per-rule delivery receipt",
+  "description": "One per candidate rule and per request. Delivery is proven only at an explicit boundary. Without a packaging receipt or a final request boundary the state is unknown; request body size is never evidence of budget cropping.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "receipt_id", "host", "session_id", "request_id",
+    "event_id", "delivery_state", "reason_code", "boundary",
+    "final_boundary_present", "packaging_receipt", "candidate"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "receipt_id": { "type": "string", "minLength": 1, "maxLength": 256 },
+    "host": { "type": "string", "minLength": 1, "maxLength": 32 },
+    "session_id": { "type": ["string", "null"], "maxLength": 256 },
+    "request_id": { "type": ["string", "null"], "maxLength": 256 },
+    "event_id": { "type": ["string", "null"], "maxLength": 256 },
+    "delivery_state": {
+      "enum": ["delivered", "not_delivered", "unknown", "not_applicable", "mixed"]
+    },
+    "reason_code": {
+      "enum": [
+        "delivered", "not_delivered", "not_applicable", "unknown", "mixed",
+        "budget_cropped", "compressed_cropped",
+        "not_in_host_request", "context_file_listed_text_unproven",
+        "per_id_receipt_missing", "delivery_channel_unknown",
+        "packaging_receipt_missing", "final_boundary_unproven",
+        "receipt_entry_missing", "receipt_boundary_conflict",
+        "receipt_request_mismatch", "receipt_version_mismatch", "candidate_request_mismatch",
+        "excluded_unattributed", "excluded_by_policy", "delivery_state_unknown"
+      ]
+    },
+    "boundary": {
+      "enum": ["none", "host_request_assembled", "final_request_boundary",
+        "packaging_receipt", "receipt"]
+    },
+    "final_boundary_present": { "type": "boolean" },
+    "packaging_receipt": {
+      "type": ["object", "null"],
+      "additionalProperties": true,
+      "properties": {
+        "reason": { "type": ["string", "null"] },
+        "producer": { "type": "string" }
+      }
+    },
+    "transport_state": {
+      "enum": ["ok", "timeout", "busy", "missing_evidence", "failed", "unknown"]
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": ["rule_id", "source_id", "version_or_hash_or_unknown"],
+      "properties": {
+        "candidate_id": { "type": ["string", "null"] },
+        "rule_id": { "type": "string", "minLength": 1 },
+        "source_type": { "type": ["string", "null"] },
+        "source_id": { "type": ["string", "null"] },
+        "version_or_hash_or_unknown": { "type": "string" }
+      }
+    },
+    "evidence": { "type": ["object", "null"] }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "reason_code": { "const": "budget_cropped" } },
+        "required": ["reason_code"] },
+      "then": {
+        "properties": {
+          "delivery_state": { "const": "not_delivered" },
+          "packaging_receipt": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": { "reason": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "reason_code": { "const": "compressed_cropped" } },
+        "required": ["reason_code"] },
+      "then": {
+        "properties": {
+          "delivery_state": { "const": "not_delivered" },
+          "packaging_receipt": {
+            "type": "object",
+            "required": ["reason"],
+            "properties": { "reason": { "type": "string", "minLength": 1 } }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "final_boundary_present": { "const": false } },
+        "required": ["final_boundary_present"] },
+      "then": { "properties": { "delivery_state": { "const": "unknown" } } }
+    },
+    {
+      "if": { "properties": { "delivery_state": { "const": "delivered" } },
+        "required": ["delivery_state"] },
+      "then": {
+        "anyOf": [
+          { "properties": { "final_boundary_present": { "const": true } } },
+          { "properties": { "boundary": { "const": "host_request_assembled" } } }
+        ]
+      }
+    }
+  ]
+}

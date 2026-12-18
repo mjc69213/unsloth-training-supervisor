@@ -1,0 +1,23 @@
+{
+  "runId": "2026-12-14T03-41-30Z",
+  "marker": "OUTBOUND-TAP-RULE-071056B700AE",
+  "markerSha256_12": "b9030ff707d1",
+  "agentsFileSha256_12": "ed98d4143da4",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:65519/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "pi",
+      "exitCode": 1,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "ync2(packageJsonPath)||writeFileSync2(packageJsonPath,JSON.stringify({name:\"pi-extensions\",private:!0},null,2),\"utf-8\")}ensureGitIgnore(dir){existsSync2(dir)||mkdirSync2(dir,{recursive:!0});let ignorePath=join3(dir,\".gitignore\");existsSync2(ignorePath)||writeFileSync2(ignorePath,`*\r\n                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            \r\n\r\nTypeError: Cannot read properties of undefined (reading 'toLowerCase')\r\n    at file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:479:39834\r\n    at Array.filter (<anonymous>)\r\n    at selectReference (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:479:39811)\r\n    at resolveText (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:479:38846)\r\n    at resolveModelReference (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:479:37994)\r\n    at resolveCliModel (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:479:44692)\r\n    at buildSessionOptions (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:5794)\r\n    at createRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:15593)\r\n    at async createAgentSessionRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:878:12892)\r\n    at async main (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:16773)\r\n\r\nNode.js v22.23.5\r\n"
+    }
+  ]
+}

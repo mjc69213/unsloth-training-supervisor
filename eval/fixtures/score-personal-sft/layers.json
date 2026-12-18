@@ -1,0 +1,27 @@
+{
+  "labels": [
+    {
+      "event_id": "ev.fixture.block.1",
+      "layers": [
+        "L4_authorize",
+        "L6_evidence"
+      ]
+    },
+    {
+      "event_id": "ev.fixture.allow.1",
+      "layers": []
+    },
+    {
+      "event_id": "ev.fixture.edit.1",
+      "layers": [
+        "L7_report"
+      ]
+    },
+    {
+      "event_id": "ev.fixture.rule.1",
+      "layers": [
+        "L6_evidence"
+      ]
+    }
+  ]
+}

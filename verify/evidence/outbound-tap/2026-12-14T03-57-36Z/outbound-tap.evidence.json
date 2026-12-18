@@ -1,0 +1,24 @@
+{
+  "runId": "2026-12-14T03-57-36Z",
+  "marker": "OUTBOUND-TAP-RULE-507650F4102E",
+  "markerSha256_12": "62099e26d0da",
+  "agentsFileSha256_12": "8d68c016cf59",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:57281/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "pi",
+      "exitCode": null,
+      "timedOut": true,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": ""
+    }
+  ]
+}

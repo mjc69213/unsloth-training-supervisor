@@ -1,0 +1,73 @@
+{
+  "capture_id": "shadow-adapters-20261212T175759Z",
+  "mode": "isolated_cli_json",
+  "scenario": "read_temp_fixture_then_reply",
+  "observations": [
+    {
+      "host": "omp",
+      "host_version": "19.5.1",
+      "capability_profile_id": "profile.71bdefee0b35c8d1604d6fdef7bb2e9fa31a3aac0a3a853ea5ae1d81d266bc38",
+      "exit_code": 0,
+      "valid_event_envelopes": 11,
+      "capture_footer": "closed",
+      "event_order": ["request.provider", "tool_call.pre_execution", "tool_call.execution_announced", "tool_result.result_hook", "tool_result.execution_end", "turn_end", "request.provider", "draft.delta", "draft.end", "final_reply.candidate", "turn_end"],
+      "tool_event_sequences": [2, 3, 4, 5],
+      "tool_event_parent_sequences": [1, 2, 3, 4],
+      "tool_call_ids": 1,
+      "tool_end_outcome": "succeeded",
+      "tool_end_has_result_ref": false,
+      "raw_stream_read_returned_fixture": true,
+      "raw_stream_final_text_exact": true,
+      "adapter_clean_of_fixture_markers_and_filename": true
+    },
+    {
+      "host": "pi",
+      "host_version": "1.9.0",
+      "capability_profile_id": "profile.516379b5a26e94c6b48f349b81341c2cca27b2144ad4f5045717d74c629713b6",
+      "exit_code": 0,
+      "valid_event_envelopes": 11,
+      "capture_footer": "closed",
+      "event_order": ["request.provider", "tool_call.execution_announced", "tool_call.pre_execution", "tool_result.result_hook", "tool_result.execution_end", "turn_end", "request.provider", "draft.delta", "draft.end", "final_reply.candidate", "turn_end"],
+      "tool_event_sequences": [2, 3, 4, 5],
+      "tool_event_parent_sequences": [1, 2, 3, 4],
+      "tool_call_ids": 1,
+      "tool_end_outcome": "succeeded",
+      "tool_end_has_result_ref": false,
+      "raw_stream_read_returned_fixture": true,
+      "raw_stream_final_text_exact": true,
+      "adapter_clean_of_fixture_markers_and_filename": true
+    }
+  ],
+  "capabilities": { "observe": "confirmed", "rewrite": "unknown", "block": "unknown" },
+  "rule_snapshot_binding": "unknown",
+  "first_presentation": "unknown",
+  "admitted_production_shadow_trajectories": 0,
+  "result_mapping_retest": {
+    "mode": "isolated_cli_json",
+    "cases": [
+      { "host": "omp", "host_version": "19.5.1", "scenario": "existing_fixture", "exit_code": 0, "valid_event_envelopes": 11, "capture_footer": "closed", "result_hook_outcome": "succeeded", "execution_end_outcome": "succeeded" },
+      { "host": "omp", "host_version": "19.5.1", "scenario": "missing_fixture", "exit_code": 0, "valid_event_envelopes": 11, "capture_footer": "closed", "result_hook_outcome": "error", "execution_end_outcome": "error" },
+      { "host": "pi", "host_version": "1.9.0", "scenario": "existing_fixture", "exit_code": 0, "valid_event_envelopes": 11, "capture_footer": "closed", "result_hook_outcome": "succeeded", "execution_end_outcome": "succeeded" },
+      { "host": "pi", "host_version": "1.9.0", "scenario": "missing_fixture", "exit_code": 0, "valid_event_envelopes": 11, "capture_footer": "closed", "result_hook_outcome": "error", "execution_end_outcome": "error" }
+    ],
+    "all_result_execution_states": "entered",
+    "all_result_refs": null,
+    "fixture_markers_found": false,
+    "admitted_production_shadow_trajectories": 0
+  },
+  "installed_entry_smoke": {
+    "mode": "installed_shadow",
+    "scenario": "read_temp_fixture_then_reply",
+    "explicit_extension_argument": false,
+    "capture_path_override": false,
+    "entry_config": "current_user_default",
+    "cases": [
+      { "host": "omp", "host_version": "19.5.1", "valid_event_envelopes": 11, "capture_footer": "closed", "raw_stream_read_returned_fixture": true, "raw_stream_final_text_exact": true },
+      { "host": "pi", "host_version": "1.9.0", "valid_event_envelopes": 11, "capture_footer": "closed", "raw_stream_read_returned_fixture": true, "raw_stream_final_text_exact": true }
+    ],
+    "event_types": ["request", "tool_call", "tool_result", "turn_end", "draft", "final_reply"],
+    "tool_result_linked_by_call_id": true,
+    "fixture_markers_found": false,
+    "admitted_production_shadow_trajectories": 0
+  }
+}

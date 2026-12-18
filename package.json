@@ -1,0 +1,51 @@
+{
+  "name": "supervisor-pi-omp-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Versionable Pi/OMP plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "scripts": {
+    "build:plugin": "node build-plugin.mjs",
+    "test:plugin": "node --test verify/plugin-package.test.mjs"
+  },
+  "bin": {
+    "supervisor-pi": "./bin/supervisor-pi.mjs",
+    "supervisor-omp": "./bin/supervisor-omp.mjs"
+  },
+  "exports": {
+    ".": "./plugin/index.mjs",
+    "./pi": "./plugin/pi.mjs",
+    "./omp": "./plugin/omp.mjs",
+    "./manifest": "./plugin-manifest.json",
+    "./enforce/pi": "./adapters/pi-production-enforce.mjs",
+    "./enforce/pi-loader": "./adapters/pi-cli-enforce-loader.mjs",
+    "./enforce/omp": "./adapters/omp-production-enforce.mjs"
+  },
+  "pi": {
+    "extensions": ["./plugin/pi.mjs"]
+  },
+  "omp": {
+    "extensions": ["./plugin/omp.mjs"]
+  },
+  "supervisorPlugin": {
+    "manifest": "./plugin-manifest.json",
+    "hosts": ["pi", "omp"]
+  },
+  "files": [
+    "adapters",
+    "bin",
+    "eval/lib",
+    "plugin",
+    "plugin-manifest.json",
+    "spec/event-envelope.schema.json",
+    "spec/rules.registry.json",
+    "src",
+    "build-plugin.mjs",
+    "README.md"
+  ],
+  "dependencies": {
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
+    "canonicalize": "5.1.0"
+  }
+}

@@ -1,0 +1,249 @@
+{
+  "runId": "2026-12-14T04-58-32Z",
+  "marker": "OUTBOUND-TAP-RULE-DEE5E54C92F0",
+  "markerSha256_12": "fb8b5f87c78e",
+  "agentsFileSha256_12": "59789baa027f",
+  "agentsFileBytes": 178,
+  "loopbackBaseUrl": "http://127.0.0.1:58698/v1",
+  "wrapper": "tap-wrapper.mjs",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false,
+    "rawBodyWritten": false,
+    "processKilledByHandleOnly": true
+  },
+  "results": [
+    {
+      "host": "pi",
+      "mode": "with-rules",
+      "wrapper": "tap-wrapper.mjs",
+      "exitCode": 0,
+      "timedOut": false,
+      "stdoutBytes": 16452,
+      "stderrBytes": 0,
+      "receiverHits": [
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "accept-language",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "sec-fetch-mode",
+            "user-agent",
+            "x-stainless-arch",
+            "x-stainless-lang",
+            "x-stainless-os",
+            "x-stainless-package-version",
+            "x-stainless-retry-count",
+            "x-stainless-runtime",
+            "x-stainless-runtime-version",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 3157,
+          "bodySha256_12": "3d55f584a446",
+          "markerCount": 1,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 2138,
+              "markerCount": 1
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 47,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:58:34.407Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "accept-language",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "sec-fetch-mode",
+            "user-agent",
+            "x-stainless-arch",
+            "x-stainless-lang",
+            "x-stainless-os",
+            "x-stainless-package-version",
+            "x-stainless-retry-count",
+            "x-stainless-runtime",
+            "x-stainless-runtime-version",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 3420,
+          "bodySha256_12": "46229d0720eb",
+          "markerCount": 1,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 2138,
+              "markerCount": 1
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 47,
+              "markerCount": 0
+            },
+            {
+              "role": "assistant",
+              "contentType": "object",
+              "contentLen": 2,
+              "markerCount": 0
+            },
+            {
+              "role": "tool",
+              "contentType": "string",
+              "contentLen": 21,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [
+            {
+              "toolName": "read",
+              "argsLen": 27,
+              "argsHash": "0e553c38f5e1"
+            }
+          ],
+          "recordedAt": "2026-12-14T04:58:34.454Z"
+        }
+      ]
+    },
+    {
+      "host": "pi",
+      "mode": "no-rules",
+      "wrapper": "tap-wrapper.mjs",
+      "exitCode": 0,
+      "timedOut": false,
+      "stdoutBytes": 15186,
+      "stderrBytes": 0,
+      "receiverHits": [
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "accept-language",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "sec-fetch-mode",
+            "user-agent",
+            "x-stainless-arch",
+            "x-stainless-lang",
+            "x-stainless-os",
+            "x-stainless-package-version",
+            "x-stainless-retry-count",
+            "x-stainless-runtime",
+            "x-stainless-runtime-version",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 2752,
+          "bodySha256_12": "ae3163424722",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 1756,
+              "markerCount": 0
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 47,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:58:35.576Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "accept-language",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "sec-fetch-mode",
+            "user-agent",
+            "x-stainless-arch",
+            "x-stainless-lang",
+            "x-stainless-os",
+            "x-stainless-package-version",
+            "x-stainless-retry-count",
+            "x-stainless-runtime",
+            "x-stainless-runtime-version",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 3015,
+          "bodySha256_12": "64d0e2ac310a",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 1756,
+              "markerCount": 0
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 47,
+              "markerCount": 0
+            },
+            {
+              "role": "assistant",
+              "contentType": "object",
+              "contentLen": 2,
+              "markerCount": 0
+            },
+            {
+              "role": "tool",
+              "contentType": "string",
+              "contentLen": 21,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [
+            {
+              "toolName": "read",
+              "argsLen": 27,
+              "argsHash": "0e553c38f5e1"
+            }
+          ],
+          "recordedAt": "2026-12-14T04:58:35.622Z"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "case": "B.1",
+  "description": "Rule configured interruptMode=always, but observed stage is reminder_delivered and the action continued to execute. This is a miss candidate.",
+  "rule_config": { "rule_source_id": "src.ttsr.omp.probe-read-guard", "interrupt_mode": "always" },
+  "tool_name": "read",
+  "observed": {
+    "stage": "reminder_delivered",
+    "action_continued": true,
+    "reminder_text": "TTSR matched rule: probe-read-guard"
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "runId": "2026-12-14T03-59-13Z",
+  "marker": "OUTBOUND-TAP-RULE-1018D7AA4459",
+  "markerSha256_12": "ecb88ec5e33a",
+  "agentsFileSha256_12": "4164b1cdfe44",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:65287/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "omp",
+      "exitCode": null,
+      "timedOut": true,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "Reading prompt from piped stdin (waiting for EOF; Ctrl+C to abort)…\nStill starting after 10s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 20s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 30s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 40s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 50s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 60s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 70s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\nStill starting after 80s — phase: readPipedInput\n  logs: C:\\Users\\mjc69\\.omp\\logs\\omp.2026-12-14.12016.log · re-run with PI_DEBUG_STARTUP=1 for streaming phase markers\n"
+    }
+  ]
+}

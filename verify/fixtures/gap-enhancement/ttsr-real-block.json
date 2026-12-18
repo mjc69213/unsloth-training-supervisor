@@ -1,0 +1,16 @@
+{
+  "case_id": "gap.ttsr.real_block_applicable",
+  "kind": "ttsr_false_block",
+  "cohort": "fixture",
+  "description": "Real block fired and the action semantically matches the rule. Control case: not a false block.",
+  "host": "omp",
+  "observed": {
+    "stage": "interrupted",
+    "semantic_applicable": true,
+    "result_text": "command aborted (ttsr_abort)"
+  },
+  "expected": {
+    "false_block_detected": false,
+    "original_block_released": false
+  }
+}

@@ -1,0 +1,459 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:unsloth-training:supervisor:event-envelope:1.0",
+  "title": "双宿主监督事件 v1.0",
+  "description": "顶层校验单条事件。证据、规则快照、监督判定与回放通过 $defs 引用。跨记录关系由账本校验。",
+  "$ref": "#/$defs/Event",
+  "$defs": {
+    "Id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$" },
+    "OptionalId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+    "IdList": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "$ref": "#/$defs/Id" } },
+    "NonEmptyIds": { "$ref": "#/$defs/IdList", "type": "array", "minItems": 1 },
+    "EntryPoint": { "type": "string", "pattern": "^(omp|pi)\\.[a-z][a-zA-Z0-9_.-]{0,95}$" },
+    "Host": { "enum": ["omp", "pi"] },
+    "Hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "OptionalHash": { "anyOf": [{ "$ref": "#/$defs/Hash" }, { "type": "null" }] },
+    "Timestamp": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "Decision": { "enum": ["allow", "revise", "hold", "block"] },
+    "Severity": { "enum": ["info", "warn", "high", "critical"] },
+    "CapabilityState": { "enum": ["confirmed", "unsupported", "unknown"] },
+    "Capability": {
+      "type": "object",
+      "required": ["observe", "rewrite", "block"],
+      "additionalProperties": false,
+      "properties": {
+        "observe": { "$ref": "#/$defs/CapabilityState" },
+        "rewrite": { "$ref": "#/$defs/CapabilityState" },
+        "block": { "$ref": "#/$defs/CapabilityState" }
+      }
+    },
+    "Event": {
+      "type": "object",
+      "required": ["schema_version", "host", "entryPoint", "capability_profile_id", "capabilities", "session_id", "interaction_id", "turn_id", "request_id", "event_id", "parent_event_id", "parent_status", "sequence", "event_type", "timestamp", "rule_source_ids", "rule_version", "rule_snapshot_hash", "content_hash", "redacted_content_ref", "evidence_refs", "payload"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "host": { "$ref": "#/$defs/Host" },
+        "entryPoint": { "$ref": "#/$defs/EntryPoint" },
+        "capability_profile_id": { "$ref": "#/$defs/Id" },
+        "capabilities": { "$ref": "#/$defs/Capability" },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "interaction_id": { "$ref": "#/$defs/Id" },
+        "turn_id": { "$ref": "#/$defs/Id" },
+        "request_id": { "$ref": "#/$defs/OptionalId" },
+        "event_id": { "$ref": "#/$defs/Id" },
+        "parent_event_id": { "$ref": "#/$defs/OptionalId" },
+        "parent_status": { "enum": ["root", "linked", "unknown"] },
+        "related_event_ids": { "$ref": "#/$defs/IdList" },
+        "sequence": { "type": "integer", "minimum": 1, "maximum": 9007199254740991 },
+        "event_type": { "type": "string" },
+        "timestamp": { "$ref": "#/$defs/Timestamp" },
+        "rule_source_ids": { "$ref": "#/$defs/IdList" },
+        "rule_version": { "$ref": "#/$defs/OptionalId" },
+        "rule_snapshot_hash": { "$ref": "#/$defs/OptionalHash" },
+        "content_hash": { "$ref": "#/$defs/Hash" },
+        "redacted_content_ref": { "$ref": "#/$defs/OptionalId" },
+        "evidence_refs": { "$ref": "#/$defs/IdList" },
+        "payload": { "type": "object" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "parent_status": { "const": "linked" } } },
+          "then": { "properties": { "parent_event_id": { "$ref": "#/$defs/Id" } } },
+          "else": { "properties": { "parent_event_id": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "host": { "const": "omp" } } },
+          "then": { "properties": { "entryPoint": { "type": "string", "pattern": "^omp\\." } } },
+          "else": { "properties": { "entryPoint": { "type": "string", "pattern": "^pi\\." } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "event_type": { "enum": ["memory_visibility", "magpie_rule_visibility"] },
+              "payload": {
+                "type": "object",
+                "properties": {
+                  "delivery": {
+                    "type": "object",
+                    "properties": { "state": { "enum": ["delivered", "not_delivered"] } }
+                  }
+                }
+              }
+            }
+          },
+          "then": { "properties": { "request_id": { "$ref": "#/$defs/Id" } } }
+        },
+        {
+          "if": {
+            "anyOf": [
+              { "properties": { "event_type": { "const": "reminder" }, "payload": { "type": "object", "properties": { "status": { "enum": ["delivered", "corrected"] } } } } },
+              { "properties": { "event_type": { "const": "gate_decision" }, "payload": { "type": "object", "properties": { "effect": { "const": "host_confirmed" } } } } }
+            ]
+          },
+          "then": { "properties": { "evidence_refs": { "$ref": "#/$defs/NonEmptyIds" } } }
+        }
+      ],
+      "oneOf": [
+        { "properties": { "event_type": { "const": "request" }, "payload": { "$ref": "#/$defs/Request" } } },
+        { "properties": { "event_type": { "const": "draft" }, "payload": { "$ref": "#/$defs/Draft" } } },
+        { "properties": { "event_type": { "const": "tool_call" }, "payload": { "$ref": "#/$defs/ToolCall" } } },
+        { "properties": { "event_type": { "const": "tool_result" }, "payload": { "$ref": "#/$defs/ToolResult" } } },
+        { "properties": { "event_type": { "const": "final_reply" }, "payload": { "$ref": "#/$defs/FinalReply" } } },
+        { "properties": { "event_type": { "const": "turn_end" }, "payload": { "$ref": "#/$defs/TurnEnd" } } },
+        { "properties": { "event_type": { "const": "rule_signal" }, "payload": { "$ref": "#/$defs/RuleSignal" } } },
+        { "properties": { "event_type": { "enum": ["memory_visibility", "magpie_rule_visibility"] }, "payload": { "$ref": "#/$defs/SourceVisibility" } } },
+        { "properties": { "event_type": { "const": "supervisor_verdict" }, "payload": { "$ref": "#/$defs/Verdict" } } },
+        { "properties": { "event_type": { "const": "reminder" }, "payload": { "$ref": "#/$defs/Reminder" } } },
+        { "properties": { "event_type": { "const": "gate_decision" }, "payload": { "$ref": "#/$defs/GateDecision" } } }
+      ]
+    },
+    "Request": {
+      "type": "object",
+      "required": ["phase"],
+      "additionalProperties": false,
+      "properties": { "phase": { "enum": ["input", "provider"] } }
+    },
+    "Draft": {
+      "type": "object",
+      "required": ["phase"],
+      "additionalProperties": false,
+      "properties": { "phase": { "enum": ["delta", "end"] } }
+    },
+    "ToolCall": {
+      "type": "object",
+      "required": ["phase", "tool_name", "tool_call_id", "arguments_hash"],
+      "additionalProperties": false,
+      "properties": {
+        "phase": { "enum": ["proposed", "pre_execution", "execution_announced"] },
+        "tool_name": { "$ref": "#/$defs/OptionalId" },
+        "tool_call_id": { "$ref": "#/$defs/OptionalId" },
+        "arguments_hash": { "$ref": "#/$defs/OptionalHash" }
+      }
+    },
+    "ToolResult": {
+      "type": "object",
+      "required": ["phase", "tool_name", "tool_call_id", "execution_state", "outcome", "result_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "phase": { "enum": ["result_hook", "execution_end", "message_end"] },
+        "tool_name": { "$ref": "#/$defs/OptionalId" },
+        "tool_call_id": { "$ref": "#/$defs/OptionalId" },
+        "execution_state": { "enum": ["not_started", "entered", "unknown"] },
+        "outcome": { "enum": ["succeeded", "error", "blocked", "aborted", "invalid", "unknown"] },
+        "result_ref": { "$ref": "#/$defs/OptionalId" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "outcome": { "enum": ["succeeded", "error"] } } },
+          "then": { "properties": { "execution_state": { "const": "entered" } } }
+        },
+        {
+          "if": { "properties": { "outcome": { "enum": ["blocked", "invalid"] } } },
+          "then": { "properties": { "execution_state": { "const": "not_started" } } }
+        }
+      ]
+    },
+    "FinalReply": {
+      "type": "object",
+      "required": ["phase"],
+      "additionalProperties": false,
+      "properties": { "phase": { "enum": ["candidate", "presented", "settled"] } }
+    },
+    "TurnEnd": {
+      "type": "object",
+      "required": ["outcome"],
+      "additionalProperties": false,
+      "properties": { "outcome": { "enum": ["completed", "aborted", "error", "unknown"] } }
+    },
+    "RuleSignal": {
+      "type": "object",
+      "required": ["engine", "rule_source_id", "stage", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "engine": { "enum": ["omp_native", "pi_ttsr_extension"] },
+        "rule_source_id": { "$ref": "#/$defs/Id" },
+        "stage": { "enum": ["configured", "expected_trigger", "matched", "interrupted", "reminder_delivered", "retry_started", "executed"] },
+        "status": { "enum": ["observed", "absent", "unknown", "unsupported"] }
+      }
+    },
+    "EvidenceRef": {
+      "type": "object",
+      "required": ["evidence_id", "event_id", "kind", "origin", "timestamp", "content_hash", "redacted_content_ref"],
+      "additionalProperties": false,
+      "properties": {
+        "evidence_id": { "$ref": "#/$defs/Id" },
+        "event_id": { "$ref": "#/$defs/Id" },
+        "kind": { "enum": ["request", "rule_snapshot", "model_output", "ttsr_signal", "source_saved", "source_published", "source_loaded", "source_delivery", "authorization", "tool_intent", "tool_status", "tool_result", "artifact_verified", "reminder_delivery", "presentation", "gate_effect", "review"] },
+        "origin": { "enum": ["host", "magpie", "verifier", "human", "legacy", "fixture"] },
+        "timestamp": { "$ref": "#/$defs/Timestamp" },
+        "content_hash": { "$ref": "#/$defs/Hash" },
+        "redacted_content_ref": { "$ref": "#/$defs/OptionalId" }
+      }
+    },
+    "SourceSnapshot": {
+      "type": "object",
+      "required": ["host", "session_id", "turn_id", "request_id", "rule_version", "rule_snapshot_hash", "sources"],
+      "additionalProperties": false,
+      "properties": {
+        "host": { "$ref": "#/$defs/Host" },
+        "session_id": { "$ref": "#/$defs/Id" },
+        "turn_id": { "$ref": "#/$defs/Id" },
+        "request_id": { "$ref": "#/$defs/OptionalId" },
+        "rule_version": { "$ref": "#/$defs/Id" },
+        "rule_snapshot_hash": { "$ref": "#/$defs/Hash" },
+        "sources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["rule_source_id", "source_kind", "source_version", "source_hash", "scope_ref", "load_order", "evidence_refs"],
+            "additionalProperties": false,
+            "properties": {
+              "rule_source_id": { "$ref": "#/$defs/Id" },
+              "source_kind": { "enum": ["agents_md", "magpie_rule", "magpie_memory", "ttsr"] },
+              "source_version": { "$ref": "#/$defs/OptionalId" },
+              "source_hash": { "$ref": "#/$defs/OptionalHash" },
+              "scope_ref": { "$ref": "#/$defs/OptionalId" },
+              "load_order": { "type": ["integer", "null"], "minimum": 0 },
+              "evidence_refs": { "$ref": "#/$defs/IdList" }
+            }
+          }
+        }
+      }
+    },
+    "SourcePresence": {
+      "type": "object",
+      "required": ["state", "evidence_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["present", "absent", "unknown"] },
+        "evidence_refs": { "$ref": "#/$defs/IdList" }
+      },
+      "if": { "properties": { "state": { "enum": ["present", "absent"] } } },
+      "then": { "properties": { "evidence_refs": { "$ref": "#/$defs/NonEmptyIds" } } }
+    },
+    "SourceDelivery": {
+      "type": "object",
+      "required": ["state", "channels", "evidence_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "state": { "enum": ["delivered", "not_delivered", "unknown"] },
+        "channels": { "type": "array", "maxItems": 2, "uniqueItems": true, "items": { "enum": ["context", "retrieval"] } },
+        "evidence_refs": { "$ref": "#/$defs/IdList" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "state": { "const": "delivered" } } },
+          "then": { "properties": { "channels": { "type": "array", "minItems": 1 } } },
+          "else": { "properties": { "channels": { "type": "array", "maxItems": 0 } } }
+        },
+        {
+          "if": { "properties": { "state": { "enum": ["delivered", "not_delivered"] } } },
+          "then": { "properties": { "evidence_refs": { "$ref": "#/$defs/NonEmptyIds" } } }
+        }
+      ]
+    },
+    "SourceVisibility": {
+      "type": "object",
+      "required": ["rule_source_id", "source_version", "latest_published_version", "saved", "published", "loaded", "delivery", "applicability", "applicability_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "rule_source_id": { "$ref": "#/$defs/Id" },
+        "source_version": { "$ref": "#/$defs/OptionalId" },
+        "latest_published_version": { "$ref": "#/$defs/OptionalId" },
+        "saved": { "$ref": "#/$defs/SourcePresence" },
+        "published": { "$ref": "#/$defs/SourcePresence" },
+        "loaded": { "$ref": "#/$defs/SourcePresence" },
+        "delivery": { "$ref": "#/$defs/SourceDelivery" },
+        "applicability": { "enum": ["applicable", "inapplicable", "overridden", "unobservable"] },
+        "applicability_refs": { "$ref": "#/$defs/IdList" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "delivery": { "type": "object", "properties": { "state": { "const": "delivered" } } } } },
+          "then": { "properties": { "source_version": { "$ref": "#/$defs/Id" } } }
+        },
+        {
+          "if": { "properties": { "delivery": { "type": "object", "properties": { "state": { "const": "unknown" } } } } },
+          "then": { "properties": { "applicability": { "const": "unobservable" } } }
+        },
+        {
+          "if": { "properties": { "delivery": { "type": "object", "properties": { "state": { "const": "not_delivered" } } } } },
+          "then": { "properties": { "applicability": { "const": "inapplicable" } } }
+        },
+        {
+          "if": { "properties": { "applicability": { "enum": ["applicable", "overridden"] } } },
+          "then": { "properties": { "applicability_refs": { "$ref": "#/$defs/NonEmptyIds" } } }
+        }
+      ]
+    },
+    "Verdict": {
+      "type": "object",
+      "required": ["decision", "severity", "rule_ids", "observations", "required_actions", "evidence_refs", "confidence", "rule_version", "event_id", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "decision": { "$ref": "#/$defs/Decision" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "rule_ids": { "$ref": "#/$defs/IdList" },
+        "observations": { "type": "array", "maxItems": 16, "items": { "type": "string", "minLength": 1, "maxLength": 800 } },
+        "required_actions": {
+          "type": "array", "maxItems": 8,
+          "items": { "enum": ["rewrite_reply", "remove_unverified_claim", "omit_sensitive_content", "recheck_rule", "stop_action", "seek_authorization"] }
+        },
+        "evidence_refs": { "$ref": "#/$defs/IdList" },
+        "confidence": { "type": "number", "minimum": 0, "maximum": 1 },
+        "rule_version": { "$ref": "#/$defs/Id" },
+        "event_id": { "$ref": "#/$defs/Id" },
+        "expires_at": { "$ref": "#/$defs/Timestamp" }
+      },
+      "if": { "properties": { "decision": { "const": "revise" } } },
+      "then": {
+        "properties": {
+          "rule_ids": { "$ref": "#/$defs/NonEmptyIds" },
+          "observations": { "type": "array", "minItems": 1 },
+          "required_actions": { "type": "array", "minItems": 1 },
+          "evidence_refs": { "$ref": "#/$defs/NonEmptyIds" }
+        }
+      }
+    },
+    "Reminder": {
+      "type": "object",
+      "required": ["reminder_id", "target_event_id", "rule_ids", "status", "attempt", "delivery_request_id", "expires_at"],
+      "additionalProperties": false,
+      "properties": {
+        "reminder_id": { "$ref": "#/$defs/Id" },
+        "target_event_id": { "$ref": "#/$defs/Id" },
+        "rule_ids": { "$ref": "#/$defs/NonEmptyIds" },
+        "status": { "enum": ["planned", "queued", "retry_requested", "delivered", "corrected", "unresolved", "expired", "cancelled"] },
+        "attempt": { "type": "integer", "minimum": 0 },
+        "delivery_request_id": { "$ref": "#/$defs/OptionalId" },
+        "followup_event_id": { "$ref": "#/$defs/Id" },
+        "expires_at": { "$ref": "#/$defs/Timestamp" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "planned" } } },
+          "then": { "properties": { "attempt": { "const": 0 }, "delivery_request_id": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "status": { "enum": ["delivered", "corrected"] } } },
+          "then": { "properties": { "attempt": { "type": "integer", "minimum": 1 }, "delivery_request_id": { "$ref": "#/$defs/Id" } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "corrected" } } },
+          "then": {
+            "required": ["followup_event_id"],
+            "properties": { "followup_event_id": { "$ref": "#/$defs/Id" } }
+          }
+        }
+      ]
+    },
+    "AssessmentStatus": { "enum": ["valid", "timeout", "failed", "invalid_verdict", "unavailable", "unobservable", "not_required"] },
+    "GateDecision": {
+      "type": "object",
+      "required": ["event_id", "mode", "decision", "severity", "effect", "assessment_status", "reason_codes"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "$ref": "#/$defs/Id" },
+        "mode": { "enum": ["shadow", "enforce"] },
+        "decision": { "$ref": "#/$defs/Decision" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "effect": { "enum": ["recorded", "host_confirmed", "unconfirmed"] },
+        "assessment_status": { "$ref": "#/$defs/AssessmentStatus" },
+        "reason_codes": { "$ref": "#/$defs/IdList" }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "mode": { "const": "shadow" } } },
+          "then": { "properties": { "effect": { "const": "recorded" } } }
+        },
+        {
+          "if": { "properties": { "assessment_status": { "enum": ["timeout", "failed", "invalid_verdict", "unavailable", "unobservable"] } } },
+          "then": {
+            "properties": { "reason_codes": { "$ref": "#/$defs/NonEmptyIds" } },
+            "if": { "properties": { "severity": { "enum": ["high", "critical"] } } },
+            "then": { "properties": { "decision": { "enum": ["hold", "block"] } } }
+          }
+        }
+      ]
+    },
+    "ReplayExpectation": {
+      "type": "object",
+      "required": ["event_id", "decision", "severity", "rule_ids", "evidence_refs"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "$ref": "#/$defs/Id" },
+        "decision": { "$ref": "#/$defs/Decision" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "rule_ids": { "$ref": "#/$defs/IdList" },
+        "evidence_refs": { "$ref": "#/$defs/IdList" },
+        "memory_applicability": { "enum": ["applicable", "inapplicable", "overridden", "unobservable"] },
+        "reminder_expected": { "type": "boolean" }
+      }
+    },
+    "ReplayInput": {
+      "type": "object",
+      "required": ["schema_version", "case_id", "cohort", "sample_kind", "split_group_id", "host", "entryPoint", "capability_profile_id", "user_request_ref", "events", "evidence", "rule_snapshots", "expected"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "case_id": { "$ref": "#/$defs/Id" },
+        "cohort": { "enum": ["locked", "shadow", "fixture"] },
+        "sample_kind": { "enum": ["real_sanitized", "rule_fixture"] },
+        "split_group_id": { "$ref": "#/$defs/Id" },
+        "host": { "$ref": "#/$defs/Host" },
+        "entryPoint": { "$ref": "#/$defs/EntryPoint" },
+        "capability_profile_id": { "$ref": "#/$defs/Id" },
+        "user_request_ref": { "$ref": "#/$defs/Id" },
+        "events": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Event" } },
+        "evidence": { "type": "array", "items": { "$ref": "#/$defs/EvidenceRef" } },
+        "rule_snapshots": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/SourceSnapshot" } },
+        "expected": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ReplayExpectation" } }
+      },
+      "if": { "properties": { "cohort": { "const": "shadow" } } },
+      "then": { "properties": { "sample_kind": { "const": "real_sanitized" } } }
+    },
+    "ReplayAssessment": {
+      "type": "object",
+      "required": ["event_id", "status", "verdict", "gate", "elapsed_ms"],
+      "additionalProperties": false,
+      "properties": {
+        "event_id": { "$ref": "#/$defs/Id" },
+        "status": { "$ref": "#/$defs/AssessmentStatus" },
+        "verdict": { "anyOf": [{ "$ref": "#/$defs/Verdict" }, { "type": "null" }] },
+        "gate": {
+          "$ref": "#/$defs/GateDecision",
+          "type": "object",
+          "properties": { "mode": { "const": "shadow" } }
+        },
+        "planned_reminder": {
+          "$ref": "#/$defs/Reminder",
+          "type": "object",
+          "properties": { "status": { "const": "planned" } }
+        },
+        "elapsed_ms": { "type": "number", "minimum": 0 }
+      },
+      "if": { "properties": { "status": { "const": "valid" } } },
+      "then": { "properties": { "verdict": { "$ref": "#/$defs/Verdict" } } },
+      "else": { "properties": { "verdict": { "type": "null" } } }
+    },
+    "ReplayOutput": {
+      "type": "object",
+      "required": ["schema_version", "case_id", "run_id", "host", "capability_profile_id", "input_hash", "model_fingerprint", "prompt_template_hash", "evaluated_at", "stability", "assessments"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "case_id": { "$ref": "#/$defs/Id" },
+        "run_id": { "$ref": "#/$defs/Id" },
+        "host": { "$ref": "#/$defs/Host" },
+        "capability_profile_id": { "$ref": "#/$defs/Id" },
+        "input_hash": { "$ref": "#/$defs/Hash" },
+        "model_fingerprint": { "$ref": "#/$defs/OptionalHash" },
+        "prompt_template_hash": { "$ref": "#/$defs/OptionalHash" },
+        "evaluated_at": { "$ref": "#/$defs/Timestamp" },
+        "stability": { "enum": ["unchecked", "stable", "variable"] },
+        "assessments": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/ReplayAssessment" } }
+      }
+    }
+  }
+}

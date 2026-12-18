@@ -1,0 +1,23 @@
+{
+  "runId": "2026-12-14T03-41-06Z",
+  "marker": "OUTBOUND-TAP-RULE-584E1230970B",
+  "markerSha256_12": "1606e034ab0a",
+  "agentsFileSha256_12": "8221ba58e9b7",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:62495/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "pi",
+      "exitCode": 1,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "st/bundle/chunks/chunk-URSWQ4PP.js:1243:5794)\r\n    at createRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:15593)\r\n    at async createAgentSessionRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:878:12892)\r\n    at async main (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:16773)\r\n\r\nNode.js v22.23.5\r\n"
+    }
+  ]
+}

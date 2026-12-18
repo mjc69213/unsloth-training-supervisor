@@ -1,0 +1,30 @@
+{
+  "runId": "2026-12-14T03-40-41Z",
+  "marker": "OUTBOUND-TAP-RULE-AED26F56AD81",
+  "markerSha256_12": "2ac976543c2e",
+  "agentsFileSha256_12": "60ee58a45c98",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:61440/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "omp",
+      "exitCode": 2,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "Error: --no-tools cannot be combined with --extension, -e, --hook, or --trusted-extension\nRun `omp --help` for available flags.\n"
+    },
+    {
+      "host": "pi",
+      "exitCode": 1,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "st/bundle/chunks/chunk-URSWQ4PP.js:1243:5794)\r\n    at createRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:15593)\r\n    at async createAgentSessionRuntime (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:878:12892)\r\n    at async main (file:///C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent/dist/bundle/chunks/chunk-URSWQ4PP.js:1243:16773)\r\n\r\nNode.js v22.23.5\r\n"
+    }
+  ]
+}

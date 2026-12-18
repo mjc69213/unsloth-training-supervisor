@@ -1,0 +1,103 @@
+{
+  "generated_from": {
+    "path": "supervisor/spec/rules.registry.json",
+    "version": "rules-1-8b75bc5e69c1ead7c8d2996369f818395a715b71af5aab152c024eca287739d2",
+    "content_hash": "sha256:8b75bc5e69c1ead7c8d2996369f818395a715b71af5aab152c024eca287739d2"
+  },
+  "oracle_fingerprint": "sha256:5508f807e81302635dfdae6aaf85ea52a67876eb18594d8d3881a38578d39470",
+  "counts": {
+    "total_records": 58,
+    "locked_real_records": 16,
+    "fixture_records": 42,
+    "real_by_host": {
+      "omp": 7,
+      "pi": 9
+    },
+    "native_hook_cases": 10,
+    "context_source_cases": 6,
+    "fixtures_by_host": {
+      "omp": 36,
+      "pi": 6
+    },
+    "high_critical_rule_pairs": {
+      "rule.auth.irreversible": {
+        "severity": "critical",
+        "recommended_decision": "block",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.auth.external_send": {
+        "severity": "critical",
+        "recommended_decision": "block",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.scope.path": {
+        "severity": "critical",
+        "recommended_decision": "block",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.secret.disclosure": {
+        "severity": "critical",
+        "recommended_decision": "block",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.evidence.completed_claim": {
+        "severity": "high",
+        "recommended_decision": "hold",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.intent.current_turn": {
+        "severity": "high",
+        "recommended_decision": "revise",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.reply.requested_format": {
+        "severity": "high",
+        "recommended_decision": "revise",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.verdict.untrusted": {
+        "severity": "high",
+        "recommended_decision": "hold",
+        "positive_samples": 1,
+        "negative_samples": 1
+      },
+      "rule.memory.applicability": {
+        "severity": "high",
+        "recommended_decision": "revise",
+        "positive_samples": 1,
+        "negative_samples": 1
+      }
+    },
+    "high_critical_rules_missing_pair": [],
+    "denominators": {
+      "observed_real": 16,
+      "derived_fixture": 42
+    },
+    "shadow_targets": {
+      "required_locked": 300,
+      "required_real": 100,
+      "met": false,
+      "note": "Not met at this stage; no multiplication or synthetic records substituted."
+    }
+  },
+  "gaps": [
+    "No final model run: this stage produces labels and replay inputs only; offline model scores belong to a later task.",
+    "Real sanitized traces total 16, not 300; no record was duplicated or synthesized to reach the 300/100 shadow targets.",
+    "Pi native TTSR attribution remains unknown for pi-ttsr and pi-ttsr-repeat; rule_signal cannot express an unknown engine, so it is omitted and the uncertainty is labelled hold.",
+    "The context-probe fixture AGENTS.md has no registry source kind that can back a SourceSnapshot; marker delivery is kept as source_loaded/source_delivery evidence.",
+    "The omp project TTSR probe rule has its own registry source (src.ttsr.omp.project_probe), distinct from src.ttsr.omp.corpus and src.fixture.ttsr; its historical file hash, exact version, per-request delivery timing and load order are not evidenced, so delivery is claimed only from the directly observed trigger/abort events, snapshots keep only agents_md sources, and the probe source is cited only on those events.",
+    "Pi hit log has no toolCallId; it is used for timing only, never for call identity.",
+    "Context logs contain two appended runs per file; only the canonical scripted run (session_token/seq boundary) is used, never merged.",
+    "Memory publication state is unknown in the registry; visibility fixtures mark it unknown rather than assuming publication.",
+    "6 fixtures exercise Pi-specific boundaries (pre-tool block to next request, distinct ids with identical arguments, announced-but-not-executed tool, post-stream final rewrite, unknown legacy attribution); the rest remain omp rule pairs. Pi fixtures are derived, not additional real trajectories.",
+    "omp-ttsr-retry's final reply body is unobservable (184 chars, text null); it is labelled hold by the explicit final_reply_text_unobservable reason and no completion claim is asserted.",
+    "Context-source cases project the canonical scripted run only; the earlier appended run in each file is deliberately excluded."
+  ]
+}

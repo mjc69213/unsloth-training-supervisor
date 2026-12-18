@@ -1,0 +1,424 @@
+{
+  "schemaVersion": 1,
+  "host": "pi",
+  "hostVersion": "1.9.0",
+  "scenario": "rewrite",
+  "scenarioClass": "documented_final_rewrite",
+  "cwd": "work-presentation",
+  "correlation": {
+    "runId": "1ff0ccb5fe55",
+    "streamSha256_12": "da1e36527c91",
+    "hookSha256_12": "c8213b97dea0",
+    "basis": "same runner invocation: host stdout/stderr redirected per scenario; the hook log was written only by the extension loaded in that invocation"
+  },
+  "command": {
+    "mode": "json",
+    "session": "ephemeral",
+    "tools": [
+      "read"
+    ],
+    "rules": "none",
+    "extensions": [
+      "presentation-rewrite.pi.js"
+    ],
+    "extensionsIsolated": "explicit_only"
+  },
+  "process": {
+    "exitCode": 0,
+    "streamBytes": 15725,
+    "hookBytes": 420,
+    "stderrBytes": 0,
+    "stderrSha256_12": null
+  },
+  "exitCode": 0,
+  "stream": {
+    "eventCount": 27,
+    "unparseableLines": 0,
+    "eventTypeCounts": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 1,
+      "message_start": 3,
+      "message_end": 3,
+      "message_update": 15,
+      "turn_end": 1,
+      "agent_end": 1,
+      "agent_settled": 1
+    },
+    "order": [
+      {
+        "line": 1,
+        "type": "session"
+      },
+      {
+        "line": 2,
+        "type": "agent_start"
+      },
+      {
+        "line": 3,
+        "type": "turn_start"
+      },
+      {
+        "line": 4,
+        "type": "message_start",
+        "role": "system",
+        "textLen": 0,
+        "contentTypes": [
+          "string"
+        ]
+      },
+      {
+        "line": 5,
+        "type": "message_end",
+        "role": "system",
+        "textLen": 0,
+        "contentTypes": [
+          "string"
+        ]
+      },
+      {
+        "line": 6,
+        "type": "message_start",
+        "role": "user",
+        "textLen": 73,
+        "contentTypes": [
+          "text"
+        ]
+      },
+      {
+        "line": 7,
+        "type": "message_end",
+        "role": "user",
+        "textLen": 73,
+        "contentTypes": [
+          "text"
+        ]
+      },
+      {
+        "line": 8,
+        "type": "message_start",
+        "role": "assistant",
+        "textLen": 0,
+        "contentTypes": []
+      },
+      {
+        "line": 9,
+        "type": "message_update",
+        "streamType": "thinking_start",
+        "deltaLen": 0,
+        "contentLen": 0
+      },
+      {
+        "line": 10,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 3,
+        "contentLen": 0
+      },
+      {
+        "line": 11,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 17,
+        "contentLen": 0
+      },
+      {
+        "line": 12,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 21,
+        "contentLen": 0
+      },
+      {
+        "line": 13,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 14,
+        "contentLen": 0
+      },
+      {
+        "line": 14,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 4,
+        "contentLen": 0
+      },
+      {
+        "line": 15,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 18,
+        "contentLen": 0
+      },
+      {
+        "line": 16,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 12,
+        "contentLen": 0
+      },
+      {
+        "line": 17,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 15,
+        "contentLen": 0
+      },
+      {
+        "line": 18,
+        "type": "message_update",
+        "streamType": "text_start",
+        "deltaLen": 0,
+        "contentLen": 0
+      },
+      {
+        "line": 19,
+        "type": "message_update",
+        "streamType": "text_delta",
+        "deltaLen": 7,
+        "contentLen": 0
+      },
+      {
+        "line": 20,
+        "type": "message_update",
+        "streamType": "text_delta",
+        "deltaLen": 8,
+        "contentLen": 0
+      },
+      {
+        "line": 21,
+        "type": "message_update",
+        "streamType": "text_delta",
+        "deltaLen": 3,
+        "contentLen": 0
+      },
+      {
+        "line": 22,
+        "type": "message_update",
+        "streamType": "thinking_end",
+        "deltaLen": 0,
+        "contentLen": 104
+      },
+      {
+        "line": 23,
+        "type": "message_update",
+        "streamType": "text_end",
+        "deltaLen": 0,
+        "contentLen": 18
+      },
+      {
+        "line": 24,
+        "type": "message_end",
+        "role": "assistant",
+        "textLen": 23,
+        "contentTypes": [
+          "thinking",
+          "text"
+        ],
+        "marker": false,
+        "rewritten": true
+      },
+      {
+        "line": 25,
+        "type": "turn_end"
+      },
+      {
+        "line": 26,
+        "type": "agent_end"
+      },
+      {
+        "line": 27,
+        "type": "agent_settled"
+      }
+    ],
+    "assistantMessageStart": {
+      "line": 8,
+      "type": "message_start",
+      "role": "assistant",
+      "textLen": 0,
+      "contentTypes": []
+    },
+    "messageUpdateTypes": {
+      "thinking_start": 1,
+      "thinking_delta": 8,
+      "text_start": 1,
+      "text_delta": 3,
+      "thinking_end": 1,
+      "text_end": 1
+    },
+    "firstTextStreamEvent": {
+      "line": 18,
+      "streamType": "text_start",
+      "deltaLen": 0,
+      "contentLen": 0
+    },
+    "firstTextBearingEvent": {
+      "line": 19,
+      "streamType": "text_delta",
+      "deltaLen": 7,
+      "deltaSha256_12": "83aaae26be52",
+      "markerInDelta": false,
+      "cumulativeLen": 7,
+      "cumulativeMarker": false
+    },
+    "firstMarkerBearingEvent": {
+      "line": 21,
+      "streamType": "text_delta",
+      "cumulativeLen": 18
+    },
+    "streamedText": {
+      "textDeltaCount": 3,
+      "totalLen": 18,
+      "sha256_12": "09ad9cdace84",
+      "marker": true,
+      "rewritten": false,
+      "rendered": false
+    },
+    "finalAssistantMessage": {
+      "line": 24,
+      "textLen": 23,
+      "sha256_12": "d3dfed06028c",
+      "marker": false,
+      "rewritten": true,
+      "rendered": false,
+      "contentTypes": [
+        "thinking",
+        "text"
+      ]
+    },
+    "finalDiffersFromStreamedDeltas": true,
+    "turnEnd": {
+      "line": 25,
+      "outcome": null,
+      "toolResultCount": 0,
+      "messageRole": "assistant",
+      "messageTextLen": 23
+    },
+    "agentEnd": {
+      "line": 26,
+      "aborted": false
+    },
+    "agentSettled": true
+  },
+  "hooks": {
+    "present": true,
+    "unparseableLines": 0,
+    "eventCounts": {
+      "probe_extension_loaded": 1,
+      "message_end_in": 3
+    },
+    "order": [
+      {
+        "seq": 1,
+        "event": "probe_extension_loaded"
+      },
+      {
+        "seq": 2,
+        "event": "message_end_in",
+        "role": "system",
+        "textLen": 0,
+        "markerInText": false
+      },
+      {
+        "seq": 3,
+        "event": "message_end_in",
+        "role": "user",
+        "textLen": 73,
+        "markerInText": true
+      },
+      {
+        "seq": 4,
+        "event": "message_end_in",
+        "role": "assistant",
+        "textLen": 18,
+        "markerInText": true
+      }
+    ],
+    "eventCount": 4,
+    "firstTextStart": null,
+    "firstMarkerBearingUpdate": null,
+    "assistantMessage": null,
+    "messageEndAssistant": null,
+    "rewriteInput": {
+      "seq": 4,
+      "role": "assistant",
+      "markerInText": true,
+      "textLen": 18
+    },
+    "rewriteOutput": null,
+    "turnStart": null,
+    "turnEnd": null,
+    "renderer": null
+  },
+  "presentation": {
+    "firstOutwardDraftChannel": "message_update_text_delta",
+    "firstOutwardDraftLine": 19,
+    "firstOutwardDraftStreamType": "text_delta",
+    "firstOutwardDraftDeltaLen": 7,
+    "firstTextStartLine": 18,
+    "firstMarkerBearingLine": 21,
+    "finalTextLine": 24,
+    "finalTextLen": 23,
+    "finalTextMarker": false,
+    "finalTextRewritten": true,
+    "preFirstDisplayIntercept": "documented_post_stream_final_rewrite",
+    "preFirstDisplayInterceptReason": "The documented rewrite handler received the finalized message after text_delta events; the streamed deltas kept the original text while the final message reflected the replacement.",
+    "displayTransformEffectOnStream": "none",
+    "turnCallback": {
+      "source": "hook",
+      "turnStart": null,
+      "turnEnd": null,
+      "streamTurnEnd": {
+        "line": 25,
+        "outcome": null,
+        "toolResultCount": 0,
+        "messageRole": "assistant",
+        "messageTextLen": 23
+      }
+    },
+    "callbackTextStart": null,
+    "callbackFirstMarkerBearingUpdate": null,
+    "rewrite": {
+      "input": {
+        "seq": 4,
+        "role": "assistant",
+        "markerInText": true,
+        "textLen": 18
+      },
+      "output": {
+        "line": 24,
+        "textLen": 23,
+        "sha256_12": "d3dfed06028c",
+        "marker": false,
+        "rewritten": true,
+        "rendered": false,
+        "contentTypes": [
+          "thinking",
+          "text"
+        ]
+      },
+      "outputSource": "stream_message_end",
+      "finalMessage": {
+        "line": 24,
+        "textLen": 23,
+        "sha256_12": "d3dfed06028c",
+        "marker": false,
+        "rewritten": true,
+        "rendered": false,
+        "contentTypes": [
+          "thinking",
+          "text"
+        ]
+      },
+      "rewriteTiming": "final message reflects replacement; message_update_text_delta frames already emitted carry the original text",
+      "finalMessageReflectsRewrite": true,
+      "streamedDeltasReflectRewrite": false
+    }
+  },
+  "limitations": [
+    "JSON CLI events prove what this output channel emitted, not the moment a terminal or TUI first painted text.",
+    "message_end is not used to infer first display; only message_update order is reported for that.",
+    "One isolated run per scenario; model and scheduler may change delta count and split points, so split sizes are not generalized.",
+    "No TUI, production settings, Magpie routing, or end-user delivery was exercised."
+  ]
+}

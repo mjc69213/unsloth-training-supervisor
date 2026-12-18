@@ -1,0 +1,13 @@
+{
+  "case_id": "gap.transport.busy",
+  "kind": "transport_state",
+  "cohort": "fixture",
+  "description": "2B capacity is busy. Deterministic reconciliation still emits; transport_state=busy is recorded separately.",
+  "host": "omp",
+  "request": { "request_id": "req.tx.002" },
+  "transport_state": "busy",
+  "expected": {
+    "deterministic_receipt_emitted": true,
+    "hold_or_block_emitted": false
+  }
+}

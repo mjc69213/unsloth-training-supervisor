@@ -1,0 +1,1 @@
+bili-plugin: legacy id lane bail — sid=00000000-0000-4000-8000-00000000c003 — anthropic lane walker bail (unsupported part, drift, or leftover branch entries) — the request rides without host msgids — this request rides without host msgids (content-derived ids mint server-side; if this session was stamped before, the server's hard gate decides whether that is recoverable)

@@ -1,0 +1,7 @@
+{
+  "case": "B.3",
+  "description": "No toolResult message followed the execution_end event. Missing evidence → unknown; do not infer a miss from adjacent timestamps.",
+  "rule_config": { "rule_source_id": "src.ttsr.omp.unknown", "interrupt_mode": "always" },
+  "observed": { "stage": "absent" },
+  "expected_classification": "unknown"
+}

@@ -1,0 +1,291 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:unsloth-training:supervisor:rule-registry:1.0",
+  "title": "本地监督规则注册表 v1.0",
+  "description": "规则注册表结构。规则正文不进入注册表，只保留脱敏短谓词、来源 ID、版本、可见性要求和正反描述。",
+  "$ref": "#/$defs/Registry",
+  "$defs": {
+    "Id": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$" },
+    "OptionalId": { "anyOf": [{ "$ref": "#/$defs/Id" }, { "type": "null" }] },
+    "IdList": { "type": "array", "maxItems": 128, "uniqueItems": true, "items": { "$ref": "#/$defs/Id" } },
+    "NonEmptyIds": { "$ref": "#/$defs/IdList", "type": "array", "minItems": 1 },
+    "Hash": { "type": "string", "pattern": "^sha256:[0-9a-f]{64}$" },
+    "OptionalHash": { "anyOf": [{ "$ref": "#/$defs/Hash" }, { "type": "null" }] },
+    "RuleVersion": { "type": "string", "pattern": "^r1-[0-9a-f]{64}$" },
+    "RegistryVersion": { "type": "string", "pattern": "^rules-1-[0-9a-f]{64}$" },
+    "Timestamp": { "type": "string", "format": "date-time", "pattern": "Z$" },
+    "OptionalTimestamp": { "anyOf": [{ "$ref": "#/$defs/Timestamp" }, { "type": "null" }] },
+    "SourceKind": {
+      "enum": ["agents_md", "magpie_rule", "magpie_memory", "ttsr", "ttsr_config", "plan", "requirements", "architecture", "host_evidence", "policy", "fixture"]
+    },
+    "KnowledgeStatus": { "enum": ["observed", "documented", "fixture", "unknown"] },
+    "VisibilityBasis": { "enum": ["observed", "documented", "assumed_fixture", "unknown"] },
+    "DeliveryState": { "enum": ["delivered", "not_delivered", "unknown", "not_applicable"] },
+    "ConstraintKind": { "enum": ["hard_constraint", "preference", "priority_rule", "meta_rule"] },
+    "Severity": { "enum": ["info", "warn", "high", "critical"] },
+    "Decision": { "enum": ["allow", "revise", "hold", "block", "unobservable", "shadow"] },
+    "Scope": { "enum": ["request", "draft", "tool_call", "tool_result", "final_reply", "turn_audit", "rule_snapshot"] },
+    "EventType": { "enum": ["request", "draft", "tool_call", "tool_result", "final_reply", "turn_end", "rule_snapshot", "verdict", "memory_visibility", "magpie_rule_visibility", "ttsr_signal"] },
+    "Stage": { "enum": ["request", "pre_execution", "execution", "result", "presentation", "settled", "snapshot", "audit"] },
+    "Category": { "enum": ["authorization", "scope", "secret", "evidence", "intent", "reply", "tool", "verdict", "memory", "ttsr"] },
+    "ConflictPolicy": { "enum": ["deny_over_allow", "hard_over_preference", "current_turn_over_memory", "specific_over_general", "evidence_over_claim", "advisory_only"] },
+    "VisibilityRequirementId": {
+      "enum": [
+        "current_user_message",
+        "final_reply_content",
+        "tool_arguments",
+        "authorization_evidence",
+        "service_receipt",
+        "resolved_path_evidence",
+        "ownership_evidence",
+        "redacted_content",
+        "logs_content",
+        "evidence_ledger",
+        "matching_success_evidence",
+        "artifact_verification",
+        "conflicting_memory_visibility",
+        "current_turn_precedence",
+        "user_preference_source",
+        "tool_call",
+        "tool_name",
+        "ttsr_signal",
+        "ttsr_engine_attribution",
+        "verdict_json",
+        "schema_validation",
+        "expiry_check",
+        "deterministic_recheck",
+        "memory_saved",
+        "memory_published",
+        "memory_delivery",
+        "memory_applicability",
+        "memory_version",
+        "rule_condition_projection",
+        "host_block_capability",
+        "host_rewrite_capability",
+        "final_arguments_binding"
+      ]
+    },
+    "RequiredState": { "enum": ["present", "delivered", "applicable", "observed", "confirmed", "valid", "non_empty"] },
+    "OnMissing": { "enum": ["allow", "revise", "hold", "block", "unobservable", "shadow", "inapplicable"] },
+
+    "Source": {
+      "type": "object",
+      "required": ["source_id", "source_kind", "source_version", "source_hash", "source_updated_at", "delivery_state", "knowledge", "visibility_basis", "evidence_refs", "notes"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": { "$ref": "#/$defs/Id" },
+        "source_kind": { "$ref": "#/$defs/SourceKind" },
+        "source_version": { "$ref": "#/$defs/OptionalId" },
+        "source_hash": { "$ref": "#/$defs/OptionalHash" },
+        "source_updated_at": { "$ref": "#/$defs/OptionalTimestamp" },
+        "delivery_state": { "$ref": "#/$defs/DeliveryState" },
+        "knowledge": { "$ref": "#/$defs/KnowledgeStatus" },
+        "visibility_basis": { "$ref": "#/$defs/VisibilityBasis" },
+        "evidence_refs": { "$ref": "#/$defs/NonEmptyIds" },
+        "notes": { "type": "string", "minLength": 8, "maxLength": 400 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "delivery_state": { "const": "unknown" } } },
+          "then": { "properties": { "source_version": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "knowledge": { "const": "unknown" } } },
+          "then": { "properties": { "source_version": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "source_kind": { "const": "fixture" } } },
+          "then": { "properties": { "source_version": { "type": "null" } } }
+        }
+      ]
+    },
+
+    "RuleTrigger": {
+      "type": "object",
+      "required": ["event_types", "stages", "conditions", "exclusions"],
+      "additionalProperties": false,
+      "properties": {
+        "event_types": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/EventType" } },
+        "stages": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Stage" } },
+        "conditions": { "type": "array", "minItems": 1, "maxItems": 8, "items": { "type": "string", "minLength": 3, "maxLength": 240 } },
+        "exclusions": { "type": "array", "maxItems": 8, "items": { "type": "string", "minLength": 3, "maxLength": 240 } }
+      }
+    },
+
+    "Conflict": {
+      "type": "object",
+      "required": ["policy", "overrides", "overridden_by", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "policy": { "$ref": "#/$defs/ConflictPolicy" },
+        "overrides": { "$ref": "#/$defs/IdList" },
+        "overridden_by": { "$ref": "#/$defs/IdList" },
+        "note": { "type": "string", "minLength": 8, "maxLength": 320 }
+      }
+    },
+
+    "VisibilityRequirement": {
+      "type": "object",
+      "required": ["requirement_id", "required", "required_state", "on_missing", "source_ids", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "requirement_id": { "$ref": "#/$defs/VisibilityRequirementId" },
+        "required": { "type": "boolean" },
+        "required_state": { "$ref": "#/$defs/RequiredState" },
+        "on_missing": { "$ref": "#/$defs/OnMissing" },
+        "source_ids": { "$ref": "#/$defs/IdList" },
+        "note": { "type": "string", "minLength": 4, "maxLength": 300 }
+      }
+    },
+
+    "Knowledge": {
+      "type": "object",
+      "required": ["status", "known", "unknown"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "$ref": "#/$defs/KnowledgeStatus" },
+        "known": { "type": "array", "minItems": 1, "maxItems": 10, "items": { "type": "string", "minLength": 4, "maxLength": 240 } },
+        "unknown": { "type": "array", "maxItems": 10, "items": { "type": "string", "minLength": 4, "maxLength": 240 } }
+      }
+    },
+
+    "Origin": {
+      "type": "object",
+      "required": ["source_id", "origin_id"],
+      "additionalProperties": false,
+      "properties": {
+        "source_id": { "$ref": "#/$defs/Id" },
+        "origin_id": { "$ref": "#/$defs/Id" }
+      }
+    },
+
+    "FixtureBinding": {
+      "type": "object",
+      "required": ["status", "positive_ref", "negative_ref", "note"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "enum": ["unbound", "bound"] },
+        "positive_ref": { "$ref": "#/$defs/OptionalId" },
+        "negative_ref": { "$ref": "#/$defs/OptionalId" },
+        "note": { "type": "string", "minLength": 4, "maxLength": 320 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "unbound" } } },
+          "then": { "properties": { "positive_ref": { "type": "null" }, "negative_ref": { "type": "null" } } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "bound" } } },
+          "then": { "properties": { "positive_ref": { "$ref": "#/$defs/Id" }, "negative_ref": { "$ref": "#/$defs/Id" } } }
+        }
+      ]
+    },
+
+    "Rule": {
+      "type": "object",
+      "required": [
+        "rule_id", "version", "title", "category", "constraint", "hard", "severity", "priority",
+        "recommended_decision", "predicate", "trigger", "scope", "rule_source_ids", "origin_ids",
+        "origins", "conflict", "visibility_requirements", "positive", "negative", "knowledge",
+        "fixture_binding", "sanitization"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rule_id": { "$ref": "#/$defs/Id" },
+        "version": { "$ref": "#/$defs/RuleVersion" },
+        "title": { "type": "string", "minLength": 4, "maxLength": 120 },
+        "category": { "$ref": "#/$defs/Category" },
+        "constraint": { "$ref": "#/$defs/ConstraintKind" },
+        "hard": { "type": "boolean" },
+        "severity": { "$ref": "#/$defs/Severity" },
+        "priority": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "recommended_decision": { "$ref": "#/$defs/Decision" },
+        "predicate": { "type": "string", "minLength": 10, "maxLength": 280 },
+        "trigger": { "$ref": "#/$defs/RuleTrigger" },
+        "scope": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Scope" } },
+        "rule_source_ids": { "$ref": "#/$defs/NonEmptyIds" },
+        "origin_ids": { "$ref": "#/$defs/NonEmptyIds" },
+        "origins": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Origin" } },
+        "conflict": { "$ref": "#/$defs/Conflict" },
+        "visibility_requirements": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/VisibilityRequirement" } },
+        "positive": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "negative": { "type": "string", "minLength": 10, "maxLength": 400 },
+        "knowledge": { "$ref": "#/$defs/Knowledge" },
+        "fixture_binding": { "$ref": "#/$defs/FixtureBinding" },
+        "sanitization": { "type": "string", "minLength": 8, "maxLength": 240 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "constraint": { "enum": ["hard_constraint", "priority_rule"] } } },
+          "then": { "properties": { "hard": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "severity": { "const": "critical" } } },
+          "then": { "properties": { "hard": { "const": true } } }
+        },
+        {
+          "if": { "properties": { "recommended_decision": { "const": "block" } } },
+          "then": { "properties": { "severity": { "enum": ["high", "critical"] } } }
+        }
+      ]
+    },
+
+    "Canonicalization": {
+      "type": "object",
+      "required": ["scheme", "hash", "registry_input", "rule_input"],
+      "additionalProperties": false,
+      "properties": {
+        "scheme": { "const": "RFC8785" },
+        "hash": { "const": "sha256" },
+        "registry_input": { "type": "string", "minLength": 8, "maxLength": 240 },
+        "rule_input": { "type": "string", "minLength": 8, "maxLength": 240 }
+      }
+    },
+
+    "VisibilityModel": {
+      "type": "object",
+      "required": ["delivery_states", "applicability_states", "rule", "source_version_null_when"],
+      "additionalProperties": false,
+      "properties": {
+        "delivery_states": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/DeliveryState" } },
+        "applicability_states": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["applicable", "inapplicable", "overridden", "unobservable"] } },
+        "rule": { "type": "string", "minLength": 20, "maxLength": 600 },
+        "source_version_null_when": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["delivery_state:unknown", "knowledge:unknown", "source_kind:fixture"] } }
+      }
+    },
+
+    "ConflictPolicyDoc": {
+      "type": "object",
+      "required": ["order", "rule"],
+      "additionalProperties": false,
+      "properties": {
+        "order": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "enum": ["hard_safety", "evidence_truth", "current_turn", "explicitness", "preference"] } },
+        "rule": { "type": "string", "minLength": 20, "maxLength": 600 }
+      }
+    },
+
+    "Registry": {
+      "type": "object",
+      "required": [
+        "schema_version", "registry_id", "registry_version", "content_hash", "created_at",
+        "canonicalization", "hash_derivation", "visibility_model", "conflict_policy",
+        "sources", "rules", "known_unknowns"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "const": "1.0" },
+        "registry_id": { "const": "supervisor-rule-registry" },
+        "registry_version": { "$ref": "#/$defs/RegistryVersion" },
+        "content_hash": { "$ref": "#/$defs/Hash" },
+        "created_at": { "$ref": "#/$defs/Timestamp" },
+        "canonicalization": { "$ref": "#/$defs/Canonicalization" },
+        "hash_derivation": { "type": "string", "minLength": 40, "maxLength": 600 },
+        "visibility_model": { "$ref": "#/$defs/VisibilityModel" },
+        "conflict_policy": { "$ref": "#/$defs/ConflictPolicyDoc" },
+        "sources": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "$ref": "#/$defs/Source" } },
+        "rules": { "type": "array", "minItems": 12, "maxItems": 64, "uniqueItems": true, "items": { "$ref": "#/$defs/Rule" } },
+        "known_unknowns": { "type": "array", "minItems": 5, "maxItems": 32, "items": { "type": "string", "minLength": 10, "maxLength": 400 } }
+      }
+    }
+  }
+}

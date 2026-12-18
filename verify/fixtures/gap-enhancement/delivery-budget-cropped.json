@@ -1,0 +1,24 @@
+{
+  "case_id": "gap.delivery.budget_cropped",
+  "kind": "rule_delivery",
+  "cohort": "fixture",
+  "description": "Packaging receipt explicitly says rule cropped due to budget, and final request boundary lacks the rule. Budget attribution is only valid when both pieces are present.",
+  "host": "omp",
+  "request": {
+    "request_id": "req.delivery.002",
+    "interaction_id": "i.delivery.002",
+    "turn_id": "t.delivery.002",
+    "session_id": "s.delivery.002"
+  },
+  "boundary_evidence": {
+    "agents_header_present": true,
+    "magpie_block_present": true,
+    "packaging_receipt": { "reason_code": "budget_cropped", "cropped_rule_ids": ["rule.memory.applicability"] }
+  },
+  "expected": {
+    "delivery_state": "not_delivered",
+    "reason_code": "budget_cropped",
+    "transport_state": "not_called",
+    "reminder_planned": true
+  }
+}

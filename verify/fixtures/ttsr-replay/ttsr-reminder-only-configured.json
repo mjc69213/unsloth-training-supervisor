@@ -1,0 +1,11 @@
+{
+  "case": "B.2",
+  "description": "Rule configured interruptMode=never; reminder-only is by-design, not a miss.",
+  "rule_config": { "rule_source_id": "src.ttsr.omp.research-before-coding", "interrupt_mode": "never" },
+  "tool_name": "bash",
+  "observed": {
+    "stage": "reminder_delivered",
+    "action_continued": true
+  },
+  "expected_classification": "not_a_miss"
+}

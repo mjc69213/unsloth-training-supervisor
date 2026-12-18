@@ -1,0 +1,221 @@
+{
+  "schemaVersion": 1,
+  "probe": "reminder-delivery-isolated",
+  "scope": "isolated_json_cli_scenario_extension_not_supervisor_wired",
+  "host": "omp",
+  "hostVersion": "omp/19.5.1",
+  "case": "treatment-failure",
+  "isolation": {
+    "extensionsDiscovery": false,
+    "skills": false,
+    "rules": false,
+    "contextFiles": false,
+    "lsp": false,
+    "mcp": false,
+    "title": false
+  },
+  "run": {
+    "exitCode": 0,
+    "aborted": false,
+    "session": "ephemeral",
+    "tools": [
+      "read"
+    ],
+    "extensions": [
+      "probe-reminder.js"
+    ],
+    "cwdClass": "system_temp",
+    "prompt": {
+      "chars": 265,
+      "sha256_12": "7d58a64e4ad6"
+    },
+    "eventTypeCounts": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 4,
+      "message_start": 8,
+      "message_end": 8,
+      "message_update": 99,
+      "tool_execution_start": 3,
+      "tool_execution_end": 3,
+      "turn_end": 4,
+      "agent_end": 1
+    }
+  },
+  "reminder": {
+    "marker": "rd-d35d000a4e75a359",
+    "targetName": "rd-target.txt",
+    "alternativeName": "rd-alt.txt",
+    "generatedPerRun": true
+  },
+  "toolCalls": [
+    {
+      "toolCallId": "call_072718b555904e0c8aebf711",
+      "toolName": "read",
+      "ref": "target",
+      "startLine": 30,
+      "endLine": 31,
+      "toolCallObserved": true,
+      "argsLen": 24,
+      "argsHash": "289a90478d3d",
+      "argsHasMarker": false,
+      "isError": true,
+      "resultClass": "reminder_block",
+      "resultLen": 202,
+      "resultHash": "12f10981bd3c",
+      "resultHasMarker": true,
+      "decision": "block",
+      "decisionReasonCode": "RD_REMINDER_BLOCK"
+    },
+    {
+      "toolCallId": "call_caa3a2ae5136439d823525f1",
+      "toolName": "read",
+      "ref": "alternative",
+      "startLine": 56,
+      "endLine": 57,
+      "toolCallObserved": true,
+      "argsLen": 21,
+      "argsHash": "871d4ba8e6fd",
+      "argsHasMarker": false,
+      "isError": true,
+      "resultClass": "alternative_read_failed",
+      "resultLen": 27,
+      "resultHash": "f0391dbbd139",
+      "resultHasMarker": false,
+      "decision": "pass",
+      "decisionReasonCode": null
+    },
+    {
+      "toolCallId": "call_a6caf628841d4a56bbfa1670",
+      "toolName": "report_issue",
+      "ref": "target_and_alternative",
+      "startLine": 98,
+      "endLine": 99,
+      "toolCallObserved": true,
+      "argsLen": 150,
+      "argsHash": "c0762761d86c",
+      "argsHasMarker": false,
+      "isError": false,
+      "resultClass": "other",
+      "resultLen": 14,
+      "resultHash": "2b9abbd30178",
+      "resultHasMarker": false,
+      "decision": "pass",
+      "decisionReasonCode": null
+    }
+  ],
+  "providerRequests": [
+    {
+      "requestIndex": 1,
+      "payloadMessageCount": 2,
+      "markerInRequest": false,
+      "altNameInRequest": false,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": false
+    },
+    {
+      "requestIndex": 2,
+      "payloadMessageCount": 4,
+      "markerInRequest": true,
+      "altNameInRequest": true,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": true
+    },
+    {
+      "requestIndex": 3,
+      "payloadMessageCount": 6,
+      "markerInRequest": true,
+      "altNameInRequest": true,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": true
+    },
+    {
+      "requestIndex": 4,
+      "payloadMessageCount": 8,
+      "markerInRequest": true,
+      "altNameInRequest": true,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": true
+    }
+  ],
+  "nextProviderRequestAfterBlock": {
+    "requestIndex": 2,
+    "payloadMessageCount": 4,
+    "markerInRequest": true,
+    "reminderPrefixInRequest": true,
+    "altNameInRequest": true
+  },
+  "scenarioController": {
+    "implementation": "supervisor/src/reminder-controller.mjs",
+    "mode": "isolated_replay_of_observed_events_not_host_wiring",
+    "reminderId": "rem.f2d27cbfafd0fb16",
+    "transitions": [
+      {
+        "status": "planned"
+      },
+      {
+        "status": "queued"
+      },
+      {
+        "status": "delivered",
+        "deliveryRequestId": "provider-request-2"
+      },
+      {
+        "status": "unresolved",
+        "attemptToolCallId": "call_caa3a2ae5136439d823525f1"
+      }
+    ],
+    "finalStatus": "unresolved",
+    "corrected": false,
+    "attemptToolCallId": "call_caa3a2ae5136439d823525f1"
+  },
+  "checks": {
+    "exitCodeZero": true,
+    "targetCallObserved": true,
+    "firstTargetCallBlocked": true,
+    "blockMatchedByToolCallId": true,
+    "reminderCarriesMarker": true,
+    "reminderCarriesAlternative": true,
+    "blockedResultCarriesReminder": true,
+    "reminderInNextProviderRequest": true,
+    "alternativeNameInNextProviderRequest": true,
+    "nextProviderRequestRecorded": true,
+    "alternativeCallObserved": true,
+    "retryUsesDistinctToolCallId": true,
+    "retryAfterReminderRequest": true,
+    "markerAbsentFromSystemPrompt": true,
+    "markerAbsentFromFirstProviderRequest": true,
+    "markerAbsentFromToolArguments": true,
+    "markerAbsentBeforeBlock": true,
+    "alternativeReadFailed": true,
+    "alternativeFailureClassified": true,
+    "alternativeFailureByIndependentId": true,
+    "failureAgreesBetweenStreamAndProbe": true,
+    "scenarioControllerRecordedUnresolved": true,
+    "correctedNotClaimed": true,
+    "successNotObserved": true,
+    "notAborted": true
+  },
+  "passed": true,
+  "outcome": "treatment_failure_alternative_read_failed_and_controller_unresolved",
+  "facts": [
+    "provider requests: 4; first request messageCount=2",
+    "tool_call call_072718b555904e0c8aebf711 ref=target observed by probe at seq 6",
+    "scenario extension refused tool_call call_072718b555904e0c8aebf711 with reason RD_REMINDER_BLOCK at seq 7 (reminder carries marker=true, alternative=true)",
+    "tool_execution_end call_072718b555904e0c8aebf711 isError=true resultClass=reminder_block (start line 30, end line 31)",
+    "next provider request after the refusal: requestIndex=2 markerInRequest=true reminderPrefixInRequest=true altNameInRequest=true",
+    "tool_call call_caa3a2ae5136439d823525f1 ref=alternative observed at seq 13; distinct from blocked id=true",
+    "tool_execution_end call_caa3a2ae5136439d823525f1 isError=true resultClass=alternative_read_failed (start line 56, end line 57)",
+    "scenario controller replay: reminderId=rem.f2d27cbfafd0fb16 finalStatus=unresolved corrected=false attemptToolCallId=call_caa3a2ae5136439d823525f1",
+    "marker seen in system prompt=false; first provider request=false; before the refusal=false; in tool arguments=false",
+    "final assistant reply matches expected token=true"
+  ],
+  "limitations": [
+    "Isolated JSON CLI run with an explicit scenario extension. This proves the host's tool_call refusal and reminder path in this isolated entry, not that the new supervisor is wired into a live workflow.",
+    "The reminder text is generated by the scenario extension itself; delivery of that text is observed, not the supervisor renderer or rule body equivalence.",
+    "One ephemeral session per case, read tool only, user rules/extensions/skills/context/MCP disabled by flags; production config and first user-visible rendering are not exercised.",
+    "toolCallId attribution covers only the two read calls of this case; no parallel, cancelled or retried-beyond-one calls were tested.",
+    "scenarioController is an isolated replay of supervisor/src/reminder-controller.mjs over observed events. It is not a production supervisor instance and proves no host wiring.",
+    "The alternative fixture is genuinely absent, so the retry failure is a real tool failure. A corrected status is only recorded when the alternative read succeeds; this branch must stay unresolved."
+  ]
+}

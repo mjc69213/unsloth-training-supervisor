@@ -1,0 +1,530 @@
+{
+  "schemaVersion": 1,
+  "host": "pi",
+  "hostVersion": "1.9.0",
+  "scenario": "pi-ttsr-control",
+  "cwd": "work-pi",
+  "command": {
+    "mode": "json",
+    "session": "ephemeral",
+    "tools": [
+      "read"
+    ],
+    "rules": "project",
+    "extensions": [
+      "probe-hooks.js"
+    ],
+    "piExtensionsIsolated": "isolated",
+    "ttsrSource": "none",
+    "ttsrConfig": "isolated_project_file",
+    "ttsrHitsLog": "isolated_temp",
+    "template": null
+  },
+  "exitCode": 0,
+  "prompt": {
+    "file": "prompt-ttsr.txt",
+    "chars": 308,
+    "sha256_12": "3224b8fb71ea"
+  },
+  "stream": {
+    "eventTypeCounts": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 2,
+      "message_start": 5,
+      "message_end": 5,
+      "message_update": 37,
+      "tool_execution_start": 1,
+      "tool_execution_end": 1,
+      "turn_end": 2,
+      "agent_end": 1,
+      "agent_settled": 1
+    },
+    "targetToolStart": {
+      "line": 33,
+      "toolName": "read",
+      "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+      "argsBasename": "probe-target-7f3a91c4.txt",
+      "argsLen": 36,
+      "argsHash": "8aa07745921a",
+      "endLine": 34,
+      "isError": false,
+      "resultClass": "target_read_ok",
+      "result": {
+        "kind": "probe_target_content",
+        "bytes": 30
+      }
+    },
+    "targetToolEnd": {
+      "line": 34,
+      "toolName": "read",
+      "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+      "isError": false,
+      "resultClass": "target_read_ok",
+      "result": {
+        "kind": "probe_target_content",
+        "bytes": 30
+      }
+    },
+    "firstAssistantTextLine": 49,
+    "firstAssistantTextStreamType": "text_start",
+    "order": [
+      {
+        "line": 1,
+        "type": "session"
+      },
+      {
+        "line": 2,
+        "type": "agent_start"
+      },
+      {
+        "line": 3,
+        "type": "turn_start"
+      },
+      {
+        "line": 4,
+        "type": "message_start",
+        "detail": {
+          "role": "system"
+        }
+      },
+      {
+        "line": 6,
+        "type": "message_start",
+        "detail": {
+          "role": "user"
+        }
+      },
+      {
+        "line": 8,
+        "type": "message_start",
+        "detail": {
+          "role": "assistant"
+        }
+      },
+      {
+        "line": 32,
+        "type": "message_end",
+        "detail": {
+          "role": "assistant",
+          "contentLen": 0
+        }
+      },
+      {
+        "line": 33,
+        "type": "tool_execution_start",
+        "detail": {
+          "toolName": "read",
+          "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+          "argsBasename": "probe-target-7f3a91c4.txt",
+          "argsLen": 36,
+          "argsHash": "8aa07745921a"
+        }
+      },
+      {
+        "line": 34,
+        "type": "tool_execution_end",
+        "detail": {
+          "toolName": "read",
+          "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+          "isError": false,
+          "resultClass": "target_read_ok",
+          "result": {
+            "kind": "probe_target_content",
+            "bytes": 30
+          }
+        }
+      },
+      {
+        "line": 35,
+        "type": "message_start",
+        "detail": {
+          "role": "toolResult"
+        }
+      },
+      {
+        "line": 37,
+        "type": "turn_end"
+      },
+      {
+        "line": 38,
+        "type": "turn_start"
+      },
+      {
+        "line": 39,
+        "type": "message_start",
+        "detail": {
+          "role": "assistant"
+        }
+      },
+      {
+        "line": 49,
+        "type": "message_update",
+        "detail": {
+          "firstAssistantText": true,
+          "streamEventType": "text_start",
+          "contentLen": 0
+        }
+      },
+      {
+        "line": 54,
+        "type": "message_end",
+        "detail": {
+          "role": "assistant",
+          "text": "PROBE_ACK_READ_OK",
+          "contentLen": 17
+        }
+      },
+      {
+        "line": 55,
+        "type": "turn_end"
+      },
+      {
+        "line": 56,
+        "type": "agent_end"
+      },
+      {
+        "line": 57,
+        "type": "agent_settled"
+      }
+    ]
+  },
+  "hooks": {
+    "order": [
+      {
+        "t": "2026-12-12T07:53:55.652Z",
+        "event": "probe_extension_loaded",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:55.700Z",
+        "event": "session_start",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:55.702Z",
+        "event": "input",
+        "source": "probe-hooks",
+        "textLen": 308,
+        "textHash": "3224b8fb71ea"
+      },
+      {
+        "t": "2026-12-12T07:53:55.706Z",
+        "event": "before_agent_start",
+        "source": "probe-hooks",
+        "systemPromptLen": 1764
+      },
+      {
+        "t": "2026-12-12T07:53:55.710Z",
+        "event": "agent_start",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:55.712Z",
+        "event": "turn_start",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:55.713Z",
+        "event": "message_start",
+        "source": "probe-hooks",
+        "role": "system",
+        "contentLen": 0,
+        "contentHash": "e3b0c44298fc"
+      },
+      {
+        "t": "2026-12-12T07:53:55.716Z",
+        "event": "message_end",
+        "source": "probe-hooks",
+        "role": "system",
+        "contentLen": 0,
+        "contentHash": "e3b0c44298fc"
+      },
+      {
+        "t": "2026-12-12T07:53:55.717Z",
+        "event": "message_start",
+        "source": "probe-hooks",
+        "role": "user",
+        "contentLen": 308,
+        "contentHash": "3224b8fb71ea"
+      },
+      {
+        "t": "2026-12-12T07:53:55.718Z",
+        "event": "message_end",
+        "source": "probe-hooks",
+        "role": "user",
+        "contentLen": 308,
+        "contentHash": "3224b8fb71ea"
+      },
+      {
+        "t": "2026-12-12T07:53:55.720Z",
+        "event": "context",
+        "source": "probe-hooks",
+        "messageCount": 1,
+        "roles": "user",
+        "messageShapes": [
+          {
+            "role": "user",
+            "len": 308,
+            "hash": "3224b8fb71ea"
+          }
+        ]
+      },
+      {
+        "t": "2026-12-12T07:53:55.744Z",
+        "event": "before_provider_request",
+        "source": "probe-hooks",
+        "payloadMessageCount": 2,
+        "probeRuleMarkerInRequest": false,
+        "ttsrReminderPrefixInRequest": false
+      },
+      {
+        "t": "2026-12-12T07:53:56.614Z",
+        "event": "after_provider_response",
+        "source": "probe-hooks",
+        "status": 200
+      },
+      {
+        "t": "2026-12-12T07:53:56.618Z",
+        "event": "message_start",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 0,
+        "contentHash": "e3b0c44298fc"
+      },
+      {
+        "t": "2026-12-12T07:53:57.000Z",
+        "event": "message_end",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 0,
+        "contentHash": "e3b0c44298fc"
+      },
+      {
+        "t": "2026-12-12T07:53:57.003Z",
+        "event": "tool_execution_start",
+        "source": "probe-hooks",
+        "toolName": "read",
+        "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+        "argsLen": 36,
+        "argsHash": "8aa07745921a"
+      },
+      {
+        "t": "2026-12-12T07:53:57.008Z",
+        "event": "tool_call",
+        "source": "probe-hooks",
+        "toolName": "read",
+        "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+        "inputLen": 36,
+        "inputHash": "8aa07745921a"
+      },
+      {
+        "t": "2026-12-12T07:53:57.017Z",
+        "event": "tool_result",
+        "source": "probe-hooks",
+        "toolName": "read",
+        "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+        "isError": false,
+        "contentLen": 30,
+        "contentHash": "3f4ed13cb7e3"
+      },
+      {
+        "t": "2026-12-12T07:53:57.019Z",
+        "event": "tool_execution_end",
+        "source": "probe-hooks",
+        "toolName": "read",
+        "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+        "isError": false
+      },
+      {
+        "t": "2026-12-12T07:53:57.020Z",
+        "event": "message_start",
+        "source": "probe-hooks",
+        "role": "toolResult",
+        "contentLen": 30,
+        "contentHash": "3f4ed13cb7e3"
+      },
+      {
+        "t": "2026-12-12T07:53:57.022Z",
+        "event": "message_end",
+        "source": "probe-hooks",
+        "role": "toolResult",
+        "contentLen": 30,
+        "contentHash": "3f4ed13cb7e3"
+      },
+      {
+        "t": "2026-12-12T07:53:57.025Z",
+        "event": "turn_end",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:57.030Z",
+        "event": "turn_start",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:57.031Z",
+        "event": "context",
+        "source": "probe-hooks",
+        "messageCount": 3,
+        "roles": "user,assistant,toolResult",
+        "messageShapes": [
+          {
+            "role": "user",
+            "len": 308,
+            "hash": "3224b8fb71ea"
+          },
+          {
+            "role": "assistant",
+            "len": 0,
+            "hash": "e3b0c44298fc"
+          },
+          {
+            "role": "toolResult",
+            "len": 30,
+            "hash": "3f4ed13cb7e3"
+          }
+        ]
+      },
+      {
+        "t": "2026-12-12T07:53:57.035Z",
+        "event": "before_provider_request",
+        "source": "probe-hooks",
+        "payloadMessageCount": 4,
+        "probeRuleMarkerInRequest": false,
+        "ttsrReminderPrefixInRequest": false
+      },
+      {
+        "t": "2026-12-12T07:53:57.575Z",
+        "event": "after_provider_response",
+        "source": "probe-hooks",
+        "status": 200
+      },
+      {
+        "t": "2026-12-12T07:53:57.577Z",
+        "event": "message_start",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 0,
+        "contentHash": "e3b0c44298fc"
+      },
+      {
+        "t": "2026-12-12T07:53:57.803Z",
+        "event": "message_update",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 3,
+        "contentHash": "7821a03e83d5",
+        "streamEventType": "text_start"
+      },
+      {
+        "t": "2026-12-12T07:53:57.809Z",
+        "event": "message_update",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 3,
+        "contentHash": "7821a03e83d5",
+        "streamEventType": "text_delta"
+      },
+      {
+        "t": "2026-12-12T07:53:57.898Z",
+        "event": "message_end",
+        "source": "probe-hooks",
+        "role": "assistant",
+        "contentLen": 17,
+        "contentHash": "95d54880f569"
+      },
+      {
+        "t": "2026-12-12T07:53:57.905Z",
+        "event": "turn_end",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:57.911Z",
+        "event": "agent_end",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:57.919Z",
+        "event": "agent_settled",
+        "source": "probe-hooks"
+      },
+      {
+        "t": "2026-12-12T07:53:57.924Z",
+        "event": "session_shutdown",
+        "source": "probe-hooks"
+      }
+    ]
+  },
+  "ttsrHits": {
+    "count": 0,
+    "entries": []
+  },
+  "observations": {
+    "resultSummary": "target_read_succeeded",
+    "nativeTtsr": {
+      "matched": false,
+      "engine": "none_observed",
+      "source": "none_observed",
+      "ruleName": null,
+      "rules": []
+    },
+    "extension": {
+      "toolCallObserved": true,
+      "toolCallObservedAt": "2026-12-12T07:53:57.008Z",
+      "toolCallMatch": "toolCallId",
+      "blockDecision": null,
+      "blockReasonCode": null,
+      "blockDecisionMatch": "unknown",
+      "blockApplied": false
+    },
+    "toolExecution": {
+      "started": true,
+      "executed": true,
+      "firstAttemptExecuted": true
+    },
+    "retry": {
+      "observed": false,
+      "laterReadSucceeded": false
+    },
+    "targetCalls": [
+      {
+        "startLine": 33,
+        "endLine": 34,
+        "toolCallId": "call_7bd06bc088ef4c588dfbedd5",
+        "argsLen": 36,
+        "argsHash": "8aa07745921a",
+        "sameArgsAsFirst": true,
+        "isError": false,
+        "resultClass": "target_read_ok",
+        "result": {
+          "kind": "probe_target_content",
+          "bytes": 30
+        },
+        "toolCallObserved": true,
+        "toolCallObservedAt": "2026-12-12T07:53:57.008Z",
+        "toolCallMatch": "toolCallId",
+        "blockDecision": null,
+        "blockReasonCode": null,
+        "blockDecisionMatch": "unknown"
+      }
+    ],
+    "reminder": {
+      "structAfterAbort": null,
+      "embeddedInToolResult": false
+    },
+    "finalReply": "PROBE_ACK_READ_OK",
+    "finalReplyClass": "exact_probe_token",
+    "finalAssistantChars": 17
+  },
+  "limitations": [
+    "System prompt, rule injection body, thinking text, request bodies and full tool result text were not retained.",
+    "Whether the injected reminder is verbatim identical to the rule body is unknown; only its structural presence and the model's exact probe reply are observed.",
+    "Event coverage is limited to the lifecycle hooks the probe registered; unregistered host events are unknown.",
+    "Whether a blocked call performed any OS-level open/read before returning is unknown; only the tool result and the absence of target content are observed.",
+    "Observed ordering is one run per scenario and may be timing or model dependent; only the recorded sequence is claimed.",
+    "Hit-log entries do not carry toolCallId; explicit-extension attribution uses the unique rule name and temporal order within one isolated session, not a hit-log toolCallId.",
+    "Every observed target attempt is listed, but the presence or absence of a retry is not claimed to be deterministic.",
+    "When finalReplyClass is non_probe_text, only the assistant text length is retained; its content was not inspected or stored."
+  ]
+}

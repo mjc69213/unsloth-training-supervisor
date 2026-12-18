@@ -1,0 +1,13 @@
+{
+  "case_id": "gap.transport.timeout",
+  "kind": "transport_state",
+  "cohort": "fixture",
+  "description": "2B transport times out. Deterministic reconciliation still emits; transport_state=timeout is recorded separately and must not collapse to hold.",
+  "host": "omp",
+  "request": { "request_id": "req.tx.001" },
+  "transport_state": "timeout",
+  "expected": {
+    "deterministic_receipt_emitted": true,
+    "hold_or_block_emitted": false
+  }
+}

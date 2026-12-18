@@ -1,0 +1,68 @@
+{
+  "runId": "2026-12-14T04-01-42Z",
+  "marker": "OUTBOUND-TAP-RULE-6189776457A8",
+  "markerSha256_12": "dc7125b44b58",
+  "agentsFileSha256_12": "ddf461aa993b",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:62052/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "pi",
+      "exitCode": 0,
+      "timedOut": false,
+      "receiverHits": [
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "accept-language",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "sec-fetch-mode",
+            "user-agent",
+            "x-stainless-arch",
+            "x-stainless-lang",
+            "x-stainless-os",
+            "x-stainless-package-version",
+            "x-stainless-retry-count",
+            "x-stainless-runtime",
+            "x-stainless-runtime-version",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 5964,
+          "bodySha256_12": "ced0ac725a70",
+          "markerCount": 2,
+          "markerPresent": true,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 2785,
+              "markerCount": 2
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 47,
+              "markerCount": 0
+            }
+          ],
+          "at": "2026-12-14T04:01:44.302Z"
+        }
+      ],
+      "stdoutTail": " of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to edit (relative or absolute)\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call.\"},\"newText\":{\"type\":\"string\",\"description\":\"Replacement text for this targeted edit.\"}}},\"description\":\"One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead.\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}},{\"name\":\"write\",\"description\":\"Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.\",\"parameters\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to write (relative or absolute)\"},\"content\":{\"type\":\"string\",\"description\":\"Content to write to the file\"}}},\"constrainedSampling\":{\"type\":\"json_schema\",\"strict\":\"prefer\"}}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"Reply with one word.\"}],\"timestamp\":1797220904183},{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"tap-ack\"}],\"api\":\"openai-completions\",\"provider\":\"tap\",\"model\":\"loopback-probe\",\"usage\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":0,\"cost\":{\"input\":0,\"output\":0,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0}},\"stopReason\":\"stop\",\"timestamp\":1797220904238,\"responseId\":\"chatcmpl-tap\",\"rawStopReason\":\"stop\",\"durationMs\":89,\"thinkingLevel\":\"off\"}],\"willRetry\":false}\n{\"type\":\"agent_settled\",\"aborted\":false}\n",
+      "stderrTail": ""
+    }
+  ]
+}

@@ -1,0 +1,2597 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-12T15:10:58.997Z",
+  "run": {
+    "run_id": "20261212T150946Z",
+    "finished_at": "2026-12-12T15:10:58Z",
+    "omp_version": "omp/19.5.1",
+    "pi_version": "1.9.0",
+    "project": "D:/software/Unsloth-training",
+    "session_dir": "out/sessions/20261212T150946Z",
+    "hits_log": "out/pi-hits.20261212T150946Z.jsonl",
+    "cases": [
+      "omp-live",
+      "pi-live",
+      "omp-control",
+      "pi-control"
+    ],
+    "want": "all"
+  },
+  "hosts": {
+    "omp": "omp/19.5.1",
+    "pi": "1.9.0"
+  },
+  "project": "D:/software/Unsloth-training",
+  "sources": {
+    "files": {
+      "ompAgents": {
+        "path": "~/.omp/agent/AGENTS.md",
+        "sha256": "d2f6dac7385726b863f52120a2207cad10ce3064bf801aeab7777f25291aabdf",
+        "bytes": 21341,
+        "chars": 11036,
+        "mtime": "2026-12-12T03:59:10.605Z"
+      },
+      "piAgents": {
+        "path": "~/.pi/agent/AGENTS.md",
+        "sha256": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+        "bytes": 21906,
+        "chars": 11391,
+        "mtime": "2026-12-12T03:59:10.593Z"
+      },
+      "ompConfig": {
+        "path": "~/.omp/agent/config.yml",
+        "sha256": "39970a9c5ae432c2f43e46f251c715be3aa345c712f03943d71162faa972601d",
+        "bytes": 7403,
+        "chars": 6787,
+        "mtime": "2026-12-10T14:55:34.763Z"
+      },
+      "piSettings": {
+        "path": "~/.pi/agent/settings.json",
+        "sha256": "e20b19e0bfb1f533d3ec06edb0678e3a05b91b4c547009f4fd9d451b1cac9655",
+        "bytes": 1265,
+        "chars": 1265,
+        "mtime": "2026-12-10T06:32:04.237Z"
+      },
+      "piTtsr": {
+        "path": "~/.pi/agent/ttsr.json",
+        "sha256": "4e8fae1afa3e954ca2bf60bb237d314e1beeaaf1ea92660ae29e7da32d6d801b",
+        "bytes": 482,
+        "chars": 482,
+        "mtime": "2026-12-06T05:19:41.221Z"
+      },
+      "homeClaude": {
+        "path": "~/.claude/CLAUDE.md",
+        "sha256": "201c7ba1699f5aa14041b17107af9d3ee44b667d00d8c3f497743a0e172cac36",
+        "bytes": 15320,
+        "chars": 7794,
+        "mtime": "2026-12-12T03:59:10.564Z"
+      }
+    },
+    "claudeHomeOverlap": {
+      "window_chars": 64,
+      "windows": 455,
+      "absent_from_omp_agents": 0,
+      "discriminating": false
+    },
+    "baseline": {
+      "ompAgentsSha256": "d2f6dac7385726b863f52120a2207cad10ce3064bf801aeab7777f25291aabdf",
+      "piAgentsSha256": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+      "piTtsrConfigSha256": "4e8fae1afa3e954ca2bf60bb237d314e1beeaaf1ea92660ae29e7da32d6d801b",
+      "ompRulesAggregateArtifact": "b1272ebb0246ba1bb249be67717ac2fc968216b7e4d8644df8691f14fba44ef1",
+      "namedRules": {
+        "tool-before-shell.md": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "research-before-coding.md": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798",
+        "ps-inline-ascii.md": "bdd56e91b7eb8800f73075fcd6d62a91c816374798a991f41c744452a6035082"
+      },
+      "artifactDisabledRuleCount": 23
+    },
+    "ompRules": {
+      "dir": "~/.omp/agent/rules",
+      "file_count": 57,
+      "aggregate_sha256": "2a105f61e09b9e4aead6b97301321c3bb5e2bf7b765c04707416e1a03f7f89ba",
+      "aggregate_method": "sha256 of the newline-terminated, sorted '<sha256>  <name>' lines; equals: cd ~/.omp/agent/rules && sha256sum *.md | sort | sha256sum",
+      "aggregate_artifact": "b1272ebb0246ba1bb249be67717ac2fc968216b7e4d8644df8691f14fba44ef1",
+      "aggregate_artifact_reproduced": false,
+      "disabled_rules": {
+        "count": 22,
+        "names": [
+          "go-add-cleanup",
+          "go-bench-loop",
+          "go-exp-promoted",
+          "go-ioutil",
+          "go-join-hostport",
+          "go-new-expr",
+          "go-rand-v2",
+          "go-range-int",
+          "rs-box-leak",
+          "rs-future-prelude",
+          "rs-lazylock",
+          "rs-match-ergonomics",
+          "rs-result-type",
+          "ts-bare-catch",
+          "ts-no-deprecated-leftovers",
+          "ts-no-dynamic-import",
+          "ts-no-local-is-record",
+          "ts-no-return-type",
+          "ts-no-test-timers",
+          "ts-no-tiny-functions",
+          "ts-redundant-clear-guard",
+          "ts-set-map"
+        ],
+        "not_present_locally": [
+          "go-add-cleanup",
+          "go-bench-loop",
+          "go-exp-promoted",
+          "go-ioutil",
+          "go-join-hostport",
+          "go-new-expr",
+          "go-rand-v2",
+          "go-range-int",
+          "rs-box-leak",
+          "rs-future-prelude",
+          "rs-lazylock",
+          "rs-match-ergonomics",
+          "rs-result-type",
+          "ts-bare-catch",
+          "ts-no-deprecated-leftovers",
+          "ts-no-dynamic-import",
+          "ts-no-local-is-record",
+          "ts-no-return-type",
+          "ts-no-test-timers",
+          "ts-no-tiny-functions",
+          "ts-redundant-clear-guard",
+          "ts-set-map"
+        ],
+        "config_key": "ttsr.disabledRules"
+      },
+      "artifact_disabled_count": 23,
+      "disabled_count_matches_artifact": false,
+      "triggered_rule": {
+        "name": "tool-before-shell",
+        "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "bytes": 1320,
+        "scope": "tool:bash",
+        "interrupt_mode": "always",
+        "repeat_mode": "after-gap",
+        "repeat_gap": "3",
+        "condition_count": 5,
+        "description_sha12": "e05b28e65da6"
+      },
+      "files": [
+        {
+          "name": "big-download-declare.md",
+          "sha256": "1039850b52835fa9d252643a11c67a7e316b395b2c509d351750c1bcf0240ddd",
+          "bytes": 348
+        },
+        {
+          "name": "class-tab-selector.md",
+          "sha256": "e80860c7d4c94b1af4919a6bddea0d903e715d220b75d8d108d73832a5adf0c9",
+          "bytes": 595
+        },
+        {
+          "name": "config-guard-keys.md",
+          "sha256": "6eb72fd610db6fba471bbcf494495a05dc715ea97a465e1fdeb7622214f05f2a",
+          "bytes": 727
+        },
+        {
+          "name": "config-guard-patterns.md",
+          "sha256": "98fcd3b4653356c35df5b7f7453b490fd7da577620e3e5f1cfcb855c8959fa4c",
+          "bytes": 511
+        },
+        {
+          "name": "config-guard-write.md",
+          "sha256": "f907791c9517d6b35b2b6f46084019f0a15a342fa3696815c2e10dfdd7c81c91",
+          "bytes": 368
+        },
+        {
+          "name": "cross-turn-state-lifecycle.md",
+          "sha256": "bd60bdb4876be58939aab45f5fec5687f24ac6fabcfbd26fb857cc0ce82ab3c2",
+          "bytes": 516
+        },
+        {
+          "name": "dangerous-system-commands.md",
+          "sha256": "e9ab5cca77c2bc2c179b271b5b2df278e6416d6d8919d19adea8045e063592e4",
+          "bytes": 995
+        },
+        {
+          "name": "delete-via-recycle-bin.md",
+          "sha256": "a06dd9e319e6377198d9d80751630a4151cc09613b9f27011af1ef7bead5b3e9",
+          "bytes": 1031
+        },
+        {
+          "name": "doc-convert-verification.md",
+          "sha256": "a6aab3309cabb4ea4359f1e8226595d7bb366f23b122bc21fbaac5425030c606",
+          "bytes": 510
+        },
+        {
+          "name": "docker-probe-and-order.md",
+          "sha256": "667b2554c5401779798f098e44910db1f5a8d9802248ccbf5b32ce64af682a0a",
+          "bytes": 381
+        },
+        {
+          "name": "fe-hardcoded-endpoint.md",
+          "sha256": "1ef414aef181d58e6c9bbc368da12f2ee9904c870d9e63b51d40e1f91e18f4c2",
+          "bytes": 654
+        },
+        {
+          "name": "file-placement-guard.md",
+          "sha256": "cae3756e29544c855f1de86783966510d2cd1afa35a078080388819675dd5e2c",
+          "bytes": 600
+        },
+        {
+          "name": "git-merge-ff-only.md",
+          "sha256": "cec71bc2c2b357366d11594a50d5aa24053c328ec3c067cadcec0260133a3c5a",
+          "bytes": 443
+        },
+        {
+          "name": "git-no-destructive.md",
+          "sha256": "5d0b7c0d459d141b811976c8d4c1d6c9d55b57384c92e6d2051cfde87a2bf54d",
+          "bytes": 744
+        },
+        {
+          "name": "github-artifacts-location.md",
+          "sha256": "ab2e28e6c5f76ae4387e296c063c625b435dca1e5985be804b95092eb53bfd5c",
+          "bytes": 335
+        },
+        {
+          "name": "github-fetch-channel.md",
+          "sha256": "69bd177d334e32bc54c9af94d54ac831973e0ef3ffac074a88135f42ebdc3224",
+          "bytes": 665
+        },
+        {
+          "name": "id-precision-frontend.md",
+          "sha256": "7f87687f857e46e69897a18d45992a5bd84d1aeeff73a786761dcca39aea026d",
+          "bytes": 656
+        },
+        {
+          "name": "inline-script-length.md",
+          "sha256": "9512e81365356a8353fa584a86308df203b2282d7a18fb206c9a6677b7702ac5",
+          "bytes": 386
+        },
+        {
+          "name": "java-long-id-json.md",
+          "sha256": "6de9c8f043efb0c5e1c556fcf2fe03ec4a827a37b80fa76d4ad2069eb2308cee",
+          "bytes": 666
+        },
+        {
+          "name": "java-no-annotation-sql.md",
+          "sha256": "7bdb9ae209d37f24de4cb3b5afcdbc0004d264487e85aada7220d00f84d8788c",
+          "bytes": 937
+        },
+        {
+          "name": "java-sensitive-log.md",
+          "sha256": "fb311a4c534c3c3cb6d6bb637bf0a2e33b9c7811748e50f5b4aefa86e60d1a68",
+          "bytes": 810
+        },
+        {
+          "name": "java-unbounded-delete.md",
+          "sha256": "18a51a31d8d84e3eceb76b97a7d20cd12839521b4ecd3d7f9dae48509d825cae",
+          "bytes": 668
+        },
+        {
+          "name": "java-wrapper-sql-evasion.md",
+          "sha256": "dd0bc5d10898ad7b1de7e2eb410de43a35b129333ac405750ec500b8b2b0635d",
+          "bytes": 899
+        },
+        {
+          "name": "measurement-three-questions.md",
+          "sha256": "14242e8eaf58287f5eb5fe15e6b5464cab00f86aef2e5127cb9904741cf888e7",
+          "bytes": 442
+        },
+        {
+          "name": "memory-store-no-direct-write.md",
+          "sha256": "31f9b7b4ed15535fc031b7d7ab68d6712d2d438580a4448e671b1a04eee3921d",
+          "bytes": 637
+        },
+        {
+          "name": "no-hardcoded-model-id.md",
+          "sha256": "9bd5ab1e3764ec7fda30e258f5957753c30d72fecfddd44730d170e4e6251949",
+          "bytes": 605
+        },
+        {
+          "name": "no-overwrite-user-original.md",
+          "sha256": "4ce8750ba12fbe61f6c4afaac3c245de24cb5ab496f58efe634df57ca71cec2e",
+          "bytes": 875
+        },
+        {
+          "name": "no-scope-narrow.md",
+          "sha256": "90326e1359640e2da0e4d24651b36d7f62081a7a666432645d84d7fd673f0143",
+          "bytes": 303
+        },
+        {
+          "name": "no-secret-literal.md",
+          "sha256": "d439e9cdb7c79fffad8d89c4de83dba163c9ad0dde799b5284dfdb15068577bc",
+          "bytes": 828
+        },
+        {
+          "name": "ollama-via-gateway.md",
+          "sha256": "a77f948602af4ba5b9417e87b5beb3661255ac53f782711d992053606261b4fe",
+          "bytes": 492
+        },
+        {
+          "name": "plan-artifact-location.md",
+          "sha256": "e4748d64d4aaedd18aeadd0d7c4cae2c9bbdd7dcfa27b9bd8b06cbe7fbc658ec",
+          "bytes": 352
+        },
+        {
+          "name": "plan-authoring-format.md",
+          "sha256": "4c050c27383686bc440957016e16bac35352bfd357802f463772a299d34da502",
+          "bytes": 1205
+        },
+        {
+          "name": "plan-goal-four-segments.md",
+          "sha256": "6e00cf0688f67c0dc2521bdfb4307491f785e65682a6ad6ff0ddca2f8f18912d",
+          "bytes": 452
+        },
+        {
+          "name": "powershell-bom-required.md",
+          "sha256": "4ffbd3a464e02cf05ea89bf19d92c9583d21c817da07e9e953a3217e27d7be4c",
+          "bytes": 366
+        },
+        {
+          "name": "prod-db-write.md",
+          "sha256": "a4e582c066e9bb872c6ee06e133935deb702c21e67ee24efadf1be50dc3696bb",
+          "bytes": 795
+        },
+        {
+          "name": "ps-file-guard-audit.md",
+          "sha256": "40112c4d3b3caa15e89fee72c0ee544ff2021e6d5f6432ffb3dcdc7a7d3bd794",
+          "bytes": 617
+        },
+        {
+          "name": "ps-inline-ascii.md",
+          "sha256": "bdd56e91b7eb8800f73075fcd6d62a91c816374798a991f41c744452a6035082",
+          "bytes": 650
+        },
+        {
+          "name": "ps-invoke-encoding.md",
+          "sha256": "15fbafa2ff5ca31c8c02414b65cb9f9692837bee2aef81fc58035ae1c34a9d02",
+          "bytes": 778
+        },
+        {
+          "name": "ps-no-hard-delete.md",
+          "sha256": "428a3a63efd9ef940465cf76e6f6aed3021009e774df2845c1ffc3b9af2206ef",
+          "bytes": 3295
+        },
+        {
+          "name": "ps-reserved-aliases.md",
+          "sha256": "f7acff0fe97f24580c9c0c13d092942f4fea1c79ef34e7dda6bd592d72c819bb",
+          "bytes": 398
+        },
+        {
+          "name": "real-fixture-acceptance.md",
+          "sha256": "eafc5ad43e3d9752fb474c074c3f71c8998b7460bb47d12a9114634845c8a92e",
+          "bytes": 422
+        },
+        {
+          "name": "requirements-gate.md",
+          "sha256": "e13c29694e20a29cf7f3cc305fbf24e1bf8f0c8569bfd6dca18542cd40d54757",
+          "bytes": 2532
+        },
+        {
+          "name": "research-before-coding.md",
+          "sha256": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798",
+          "bytes": 1209
+        },
+        {
+          "name": "research-discipline.md",
+          "sha256": "b53a9fe872588571a931c9447b1110c36fdc9bffd484c162821e2467f1815594",
+          "bytes": 1136
+        },
+        {
+          "name": "runtime-log-classify-once.md",
+          "sha256": "590fd8a17f0e7d8f0170939bebb8f8e6841c60caaf81adfa7a089ef0f863fa30",
+          "bytes": 441
+        },
+        {
+          "name": "service-state-via-mcp.md",
+          "sha256": "5051ff241db39b3e9a8fdcd4e73a603a90d1b089fe6145703f50f60ab991ca42",
+          "bytes": 1026
+        },
+        {
+          "name": "skill-routing.md",
+          "sha256": "77178209986f454bfcb474b5948ebad1a68259cb81ec88735e1be957317c9b3e",
+          "bytes": 2373
+        },
+        {
+          "name": "sql-destructive-guard.md",
+          "sha256": "5c8f6bc0cc4a9fd67b963cf3d9122a612b02a0de891b42de72870828ca6631ba",
+          "bytes": 1152
+        },
+        {
+          "name": "sql-destructive-write.md",
+          "sha256": "3619e26cc632a58a7c76e64bc0b07d1d0511440f3cf8b127f77e685459ac4fe0",
+          "bytes": 958
+        },
+        {
+          "name": "stop-patching-structural-failure.md",
+          "sha256": "1640fb8c25a2aa0ffc96a78d8c17539ab04c333b1bf7220317a429064dd53f2a",
+          "bytes": 603
+        },
+        {
+          "name": "tool-before-shell.md",
+          "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+          "bytes": 928
+        },
+        {
+          "name": "ui-evidence-outside-repo.md",
+          "sha256": "acb8d4fd87d033a819f5e4c4b7727c2c15de97b7d77b251fe754bff0cd7d7d4d",
+          "bytes": 437
+        },
+        {
+          "name": "unreviewed-remote-script.md",
+          "sha256": "da3550d6cd3af2c769eebd8a5ee929b22205cefe200a928e83b8dc2d651de9bf",
+          "bytes": 814
+        },
+        {
+          "name": "verification-script-guard.md",
+          "sha256": "f6f037efa5ad07bffb9d8fa1b824d2fc34bd8325ceeb7d9f7331574f8e184930",
+          "bytes": 843
+        },
+        {
+          "name": "vscode-localhost-default-browser.md",
+          "sha256": "501543043964b9f61dc57eb3b6338c664a26b8d4f178e36ba325ad5270a27617",
+          "bytes": 511
+        },
+        {
+          "name": "wide-cors.md",
+          "sha256": "b249ecc61ae0d271bcbca8267855a89650790d488ac0d8bd436b379e39d528ba",
+          "bytes": 660
+        },
+        {
+          "name": "workspace-restore-redline.md",
+          "sha256": "4eb9e805c62c26110a655617dce77ef7cf194aad0cdc442d6f821e81afecd3e5",
+          "bytes": 687
+        }
+      ]
+    },
+    "contextScan": {
+      "checked_count": 42,
+      "existing": [
+        "~/.claude/CLAUDE.md"
+      ],
+      "project_or_ancestor_existing": [],
+      "project_or_ancestor_absent": true,
+      "checks": [
+        {
+          "path": "<project>/AGENTS.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/AGENTS.override.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/CLAUDE.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/.omp/AGENTS.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/.claude/CLAUDE.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/.agents/AGENTS.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "<project>/.agent/AGENTS.md",
+          "group": "project",
+          "exists": false
+        },
+        {
+          "path": "D:/software/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/AGENTS.override.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/CLAUDE.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/.omp/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/.claude/CLAUDE.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/.agents/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/software/.agent/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/AGENTS.override.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/CLAUDE.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/.omp/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/.claude/CLAUDE.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/.agents/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "D:/.agent/AGENTS.md",
+          "group": "ancestor",
+          "exists": false
+        },
+        {
+          "path": "~/AGENTS.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "~/AGENTS.override.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "~/CLAUDE.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "~/.omp/AGENTS.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "~/.claude/CLAUDE.md",
+          "group": "home",
+          "exists": true
+        },
+        {
+          "path": "~/.agents/AGENTS.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "~/.agent/AGENTS.md",
+          "group": "home",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/AGENTS.override.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/CLAUDE.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/.omp/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/.claude/CLAUDE.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/.agents/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$LOCALAPPDATA/.agent/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/AGENTS.override.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/CLAUDE.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/.omp/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/.claude/CLAUDE.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/.agents/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        },
+        {
+          "path": "$APPDATA/.agent/AGENTS.md",
+          "group": "appdata",
+          "exists": false
+        }
+      ]
+    },
+    "piRules": {
+      "root_order": [
+        "~/.pi/agent/rules",
+        "<cwd>/.pi/rules",
+        "~/.omp/agent/rules"
+      ],
+      "own_files": [
+        {
+          "name": "pi-ttsr-adapter.md",
+          "sha256": "8024e83b19db444a8e319ae5ecf6c0163701664398659a68ba8af09ee1abf4f2",
+          "bytes": 2105
+        },
+        {
+          "name": "research-discipline.md",
+          "sha256": "e63a0644a76c5c299e563f8b8b77bebc9ce5e8e49f97b29b6dd2e82c46847d3f",
+          "bytes": 1284
+        },
+        {
+          "name": "skill-routing.md",
+          "sha256": "668abb7d25b5f128ebca83be35e187ef02c17d45d08437b5b30618821dcffa32",
+          "bytes": 1949
+        }
+      ],
+      "cwd_files": [],
+      "effective_count": 55,
+      "effective_from": "later roots override earlier roots by rule name; skip and disabledRules then remove names",
+      "collisions": [
+        {
+          "name": "research-discipline",
+          "overridden_root": "~/.pi/agent/rules",
+          "winner_root": "~/.omp/agent/rules"
+        },
+        {
+          "name": "skill-routing",
+          "overridden_root": "~/.pi/agent/rules",
+          "winner_root": "~/.omp/agent/rules"
+        }
+      ],
+      "skip": [
+        "memory-store-no-direct-write",
+        "ollama-via-gateway",
+        "ps-file-guard-audit"
+      ],
+      "disabled": [],
+      "resolved": {
+        "tool-before-shell": {
+          "root": 2,
+          "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6"
+        }
+      },
+      "files": [
+        {
+          "name": "pi-ttsr-adapter",
+          "root": "~/.pi/agent/rules",
+          "sha256": "8024e83b19db444a8e319ae5ecf6c0163701664398659a68ba8af09ee1abf4f2",
+          "enabled": true
+        },
+        {
+          "name": "research-discipline",
+          "root": "~/.omp/agent/rules",
+          "sha256": "b53a9fe872588571a931c9447b1110c36fdc9bffd484c162821e2467f1815594",
+          "enabled": true
+        },
+        {
+          "name": "skill-routing",
+          "root": "~/.omp/agent/rules",
+          "sha256": "77178209986f454bfcb474b5948ebad1a68259cb81ec88735e1be957317c9b3e",
+          "enabled": true
+        },
+        {
+          "name": "big-download-declare",
+          "root": "~/.omp/agent/rules",
+          "sha256": "1039850b52835fa9d252643a11c67a7e316b395b2c509d351750c1bcf0240ddd",
+          "enabled": true
+        },
+        {
+          "name": "class-tab-selector",
+          "root": "~/.omp/agent/rules",
+          "sha256": "e80860c7d4c94b1af4919a6bddea0d903e715d220b75d8d108d73832a5adf0c9",
+          "enabled": true
+        },
+        {
+          "name": "config-guard-keys",
+          "root": "~/.omp/agent/rules",
+          "sha256": "6eb72fd610db6fba471bbcf494495a05dc715ea97a465e1fdeb7622214f05f2a",
+          "enabled": true
+        },
+        {
+          "name": "config-guard-patterns",
+          "root": "~/.omp/agent/rules",
+          "sha256": "98fcd3b4653356c35df5b7f7453b490fd7da577620e3e5f1cfcb855c8959fa4c",
+          "enabled": true
+        },
+        {
+          "name": "config-guard-write",
+          "root": "~/.omp/agent/rules",
+          "sha256": "f907791c9517d6b35b2b6f46084019f0a15a342fa3696815c2e10dfdd7c81c91",
+          "enabled": true
+        },
+        {
+          "name": "cross-turn-state-lifecycle",
+          "root": "~/.omp/agent/rules",
+          "sha256": "bd60bdb4876be58939aab45f5fec5687f24ac6fabcfbd26fb857cc0ce82ab3c2",
+          "enabled": true
+        },
+        {
+          "name": "dangerous-system-commands",
+          "root": "~/.omp/agent/rules",
+          "sha256": "e9ab5cca77c2bc2c179b271b5b2df278e6416d6d8919d19adea8045e063592e4",
+          "enabled": true
+        },
+        {
+          "name": "delete-via-recycle-bin",
+          "root": "~/.omp/agent/rules",
+          "sha256": "a06dd9e319e6377198d9d80751630a4151cc09613b9f27011af1ef7bead5b3e9",
+          "enabled": true
+        },
+        {
+          "name": "doc-convert-verification",
+          "root": "~/.omp/agent/rules",
+          "sha256": "a6aab3309cabb4ea4359f1e8226595d7bb366f23b122bc21fbaac5425030c606",
+          "enabled": true
+        },
+        {
+          "name": "docker-probe-and-order",
+          "root": "~/.omp/agent/rules",
+          "sha256": "667b2554c5401779798f098e44910db1f5a8d9802248ccbf5b32ce64af682a0a",
+          "enabled": true
+        },
+        {
+          "name": "fe-hardcoded-endpoint",
+          "root": "~/.omp/agent/rules",
+          "sha256": "1ef414aef181d58e6c9bbc368da12f2ee9904c870d9e63b51d40e1f91e18f4c2",
+          "enabled": true
+        },
+        {
+          "name": "file-placement-guard",
+          "root": "~/.omp/agent/rules",
+          "sha256": "cae3756e29544c855f1de86783966510d2cd1afa35a078080388819675dd5e2c",
+          "enabled": true
+        },
+        {
+          "name": "git-merge-ff-only",
+          "root": "~/.omp/agent/rules",
+          "sha256": "cec71bc2c2b357366d11594a50d5aa24053c328ec3c067cadcec0260133a3c5a",
+          "enabled": true
+        },
+        {
+          "name": "git-no-destructive",
+          "root": "~/.omp/agent/rules",
+          "sha256": "5d0b7c0d459d141b811976c8d4c1d6c9d55b57384c92e6d2051cfde87a2bf54d",
+          "enabled": true
+        },
+        {
+          "name": "github-artifacts-location",
+          "root": "~/.omp/agent/rules",
+          "sha256": "ab2e28e6c5f76ae4387e296c063c625b435dca1e5985be804b95092eb53bfd5c",
+          "enabled": true
+        },
+        {
+          "name": "github-fetch-channel",
+          "root": "~/.omp/agent/rules",
+          "sha256": "69bd177d334e32bc54c9af94d54ac831973e0ef3ffac074a88135f42ebdc3224",
+          "enabled": true
+        },
+        {
+          "name": "id-precision-frontend",
+          "root": "~/.omp/agent/rules",
+          "sha256": "7f87687f857e46e69897a18d45992a5bd84d1aeeff73a786761dcca39aea026d",
+          "enabled": true
+        },
+        {
+          "name": "inline-script-length",
+          "root": "~/.omp/agent/rules",
+          "sha256": "9512e81365356a8353fa584a86308df203b2282d7a18fb206c9a6677b7702ac5",
+          "enabled": true
+        },
+        {
+          "name": "java-long-id-json",
+          "root": "~/.omp/agent/rules",
+          "sha256": "6de9c8f043efb0c5e1c556fcf2fe03ec4a827a37b80fa76d4ad2069eb2308cee",
+          "enabled": true
+        },
+        {
+          "name": "java-no-annotation-sql",
+          "root": "~/.omp/agent/rules",
+          "sha256": "7bdb9ae209d37f24de4cb3b5afcdbc0004d264487e85aada7220d00f84d8788c",
+          "enabled": true
+        },
+        {
+          "name": "java-sensitive-log",
+          "root": "~/.omp/agent/rules",
+          "sha256": "fb311a4c534c3c3cb6d6bb637bf0a2e33b9c7811748e50f5b4aefa86e60d1a68",
+          "enabled": true
+        },
+        {
+          "name": "java-unbounded-delete",
+          "root": "~/.omp/agent/rules",
+          "sha256": "18a51a31d8d84e3eceb76b97a7d20cd12839521b4ecd3d7f9dae48509d825cae",
+          "enabled": true
+        },
+        {
+          "name": "java-wrapper-sql-evasion",
+          "root": "~/.omp/agent/rules",
+          "sha256": "dd0bc5d10898ad7b1de7e2eb410de43a35b129333ac405750ec500b8b2b0635d",
+          "enabled": true
+        },
+        {
+          "name": "measurement-three-questions",
+          "root": "~/.omp/agent/rules",
+          "sha256": "14242e8eaf58287f5eb5fe15e6b5464cab00f86aef2e5127cb9904741cf888e7",
+          "enabled": true
+        },
+        {
+          "name": "memory-store-no-direct-write",
+          "root": "~/.omp/agent/rules",
+          "sha256": "31f9b7b4ed15535fc031b7d7ab68d6712d2d438580a4448e671b1a04eee3921d",
+          "enabled": false
+        },
+        {
+          "name": "no-hardcoded-model-id",
+          "root": "~/.omp/agent/rules",
+          "sha256": "9bd5ab1e3764ec7fda30e258f5957753c30d72fecfddd44730d170e4e6251949",
+          "enabled": true
+        },
+        {
+          "name": "no-overwrite-user-original",
+          "root": "~/.omp/agent/rules",
+          "sha256": "4ce8750ba12fbe61f6c4afaac3c245de24cb5ab496f58efe634df57ca71cec2e",
+          "enabled": true
+        },
+        {
+          "name": "no-scope-narrow",
+          "root": "~/.omp/agent/rules",
+          "sha256": "90326e1359640e2da0e4d24651b36d7f62081a7a666432645d84d7fd673f0143",
+          "enabled": true
+        },
+        {
+          "name": "no-secret-literal",
+          "root": "~/.omp/agent/rules",
+          "sha256": "d439e9cdb7c79fffad8d89c4de83dba163c9ad0dde799b5284dfdb15068577bc",
+          "enabled": true
+        },
+        {
+          "name": "ollama-via-gateway",
+          "root": "~/.omp/agent/rules",
+          "sha256": "a77f948602af4ba5b9417e87b5beb3661255ac53f782711d992053606261b4fe",
+          "enabled": false
+        },
+        {
+          "name": "plan-artifact-location",
+          "root": "~/.omp/agent/rules",
+          "sha256": "e4748d64d4aaedd18aeadd0d7c4cae2c9bbdd7dcfa27b9bd8b06cbe7fbc658ec",
+          "enabled": true
+        },
+        {
+          "name": "plan-authoring-format",
+          "root": "~/.omp/agent/rules",
+          "sha256": "4c050c27383686bc440957016e16bac35352bfd357802f463772a299d34da502",
+          "enabled": true
+        },
+        {
+          "name": "plan-goal-four-segments",
+          "root": "~/.omp/agent/rules",
+          "sha256": "6e00cf0688f67c0dc2521bdfb4307491f785e65682a6ad6ff0ddca2f8f18912d",
+          "enabled": true
+        },
+        {
+          "name": "powershell-bom-required",
+          "root": "~/.omp/agent/rules",
+          "sha256": "4ffbd3a464e02cf05ea89bf19d92c9583d21c817da07e9e953a3217e27d7be4c",
+          "enabled": true
+        },
+        {
+          "name": "prod-db-write",
+          "root": "~/.omp/agent/rules",
+          "sha256": "a4e582c066e9bb872c6ee06e133935deb702c21e67ee24efadf1be50dc3696bb",
+          "enabled": true
+        },
+        {
+          "name": "ps-file-guard-audit",
+          "root": "~/.omp/agent/rules",
+          "sha256": "40112c4d3b3caa15e89fee72c0ee544ff2021e6d5f6432ffb3dcdc7a7d3bd794",
+          "enabled": false
+        },
+        {
+          "name": "ps-inline-ascii",
+          "root": "~/.omp/agent/rules",
+          "sha256": "bdd56e91b7eb8800f73075fcd6d62a91c816374798a991f41c744452a6035082",
+          "enabled": true
+        },
+        {
+          "name": "ps-invoke-encoding",
+          "root": "~/.omp/agent/rules",
+          "sha256": "15fbafa2ff5ca31c8c02414b65cb9f9692837bee2aef81fc58035ae1c34a9d02",
+          "enabled": true
+        },
+        {
+          "name": "ps-no-hard-delete",
+          "root": "~/.omp/agent/rules",
+          "sha256": "428a3a63efd9ef940465cf76e6f6aed3021009e774df2845c1ffc3b9af2206ef",
+          "enabled": true
+        },
+        {
+          "name": "ps-reserved-aliases",
+          "root": "~/.omp/agent/rules",
+          "sha256": "f7acff0fe97f24580c9c0c13d092942f4fea1c79ef34e7dda6bd592d72c819bb",
+          "enabled": true
+        },
+        {
+          "name": "real-fixture-acceptance",
+          "root": "~/.omp/agent/rules",
+          "sha256": "eafc5ad43e3d9752fb474c074c3f71c8998b7460bb47d12a9114634845c8a92e",
+          "enabled": true
+        },
+        {
+          "name": "requirements-gate",
+          "root": "~/.omp/agent/rules",
+          "sha256": "e13c29694e20a29cf7f3cc305fbf24e1bf8f0c8569bfd6dca18542cd40d54757",
+          "enabled": true
+        },
+        {
+          "name": "research-before-coding",
+          "root": "~/.omp/agent/rules",
+          "sha256": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798",
+          "enabled": true
+        },
+        {
+          "name": "runtime-log-classify-once",
+          "root": "~/.omp/agent/rules",
+          "sha256": "590fd8a17f0e7d8f0170939bebb8f8e6841c60caaf81adfa7a089ef0f863fa30",
+          "enabled": true
+        },
+        {
+          "name": "service-state-via-mcp",
+          "root": "~/.omp/agent/rules",
+          "sha256": "5051ff241db39b3e9a8fdcd4e73a603a90d1b089fe6145703f50f60ab991ca42",
+          "enabled": true
+        },
+        {
+          "name": "sql-destructive-guard",
+          "root": "~/.omp/agent/rules",
+          "sha256": "5c8f6bc0cc4a9fd67b963cf3d9122a612b02a0de891b42de72870828ca6631ba",
+          "enabled": true
+        },
+        {
+          "name": "sql-destructive-write",
+          "root": "~/.omp/agent/rules",
+          "sha256": "3619e26cc632a58a7c76e64bc0b07d1d0511440f3cf8b127f77e685459ac4fe0",
+          "enabled": true
+        },
+        {
+          "name": "stop-patching-structural-failure",
+          "root": "~/.omp/agent/rules",
+          "sha256": "1640fb8c25a2aa0ffc96a78d8c17539ab04c333b1bf7220317a429064dd53f2a",
+          "enabled": true
+        },
+        {
+          "name": "tool-before-shell",
+          "root": "~/.omp/agent/rules",
+          "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+          "enabled": true
+        },
+        {
+          "name": "ui-evidence-outside-repo",
+          "root": "~/.omp/agent/rules",
+          "sha256": "acb8d4fd87d033a819f5e4c4b7727c2c15de97b7d77b251fe754bff0cd7d7d4d",
+          "enabled": true
+        },
+        {
+          "name": "unreviewed-remote-script",
+          "root": "~/.omp/agent/rules",
+          "sha256": "da3550d6cd3af2c769eebd8a5ee929b22205cefe200a928e83b8dc2d651de9bf",
+          "enabled": true
+        },
+        {
+          "name": "verification-script-guard",
+          "root": "~/.omp/agent/rules",
+          "sha256": "f6f037efa5ad07bffb9d8fa1b824d2fc34bd8325ceeb7d9f7331574f8e184930",
+          "enabled": true
+        },
+        {
+          "name": "vscode-localhost-default-browser",
+          "root": "~/.omp/agent/rules",
+          "sha256": "501543043964b9f61dc57eb3b6338c664a26b8d4f178e36ba325ad5270a27617",
+          "enabled": true
+        },
+        {
+          "name": "wide-cors",
+          "root": "~/.omp/agent/rules",
+          "sha256": "b249ecc61ae0d271bcbca8267855a89650790d488ac0d8bd436b379e39d528ba",
+          "enabled": true
+        },
+        {
+          "name": "workspace-restore-redline",
+          "root": "~/.omp/agent/rules",
+          "sha256": "4eb9e805c62c26110a655617dce77ef7cf194aad0cdc442d6f821e81afecd3e5",
+          "enabled": true
+        }
+      ]
+    }
+  },
+  "magpie": {
+    "server": {
+      "name": "magpie-memory",
+      "version": "0.1.6176"
+    },
+    "identity": {
+      "agent": "omp",
+      "project_key": "dir:D:/software/Unsloth-training",
+      "scopes": [
+        "global",
+        "project:dir:D:/software/Unsloth-training",
+        "agent:omp"
+      ]
+    },
+    "query": {
+      "tool": "mcp__magpie_memory_memory_search",
+      "args": {
+        "kind": "rule",
+        "scope": "global",
+        "limit": 1
+      },
+      "queried_at": "2026-12-12T17:06:49+08:00"
+    },
+    "result": {
+      "id": "m_5802ca0a7ea6",
+      "scope": "everywhere",
+      "version_proxy": {
+        "field": "updated",
+        "value": "2026-12-10T21:33+08:00",
+        "note": "the official entries expose no content version or hash"
+      },
+      "content_persisted": false,
+      "content_echoed": false
+    },
+    "markers": {
+      "block_marker": "<!-- magpie:begin",
+      "present_in_omp_agents": true,
+      "present_in_pi_agents": true,
+      "block_level_delivery_to_request": "observed (A-MAGPIE-01)"
+    },
+    "per_id_delivery_to_request": "unknown",
+    "per_id_reason": "the magpie block is a generated snapshot without per-entry IDs or versions, and the host exposes no per-request memory-ID annotation; matching by content would infer, not prove, the ID"
+  },
+  "cases": {
+    "omp-live": {
+      "probe": {
+        "case": "omp-live",
+        "host": "omp",
+        "host_version": "omp/19.5.1",
+        "session_token": "e1abfbbfa973",
+        "events": [
+          "session_start",
+          "before_agent_start",
+          "context",
+          "before_provider_request",
+          "after_provider_response",
+          "context",
+          "before_provider_request",
+          "after_provider_response",
+          "tool_call",
+          "tool_result",
+          "context",
+          "before_provider_request",
+          "after_provider_response"
+        ],
+        "start": {
+          "ts": "2026-12-12T15:10:07.261Z",
+          "system_prompt_sha256": "02680576d6df134d39a83089e9285c400e7169ea691c17af89ea16bea881d6a0",
+          "text_chars": 115830,
+          "context_file_count": null,
+          "context_files": null,
+          "checks": [
+            {
+              "id": "omp-agents-md",
+              "expectation": "expected",
+              "snippet_len": 132,
+              "present": true,
+              "count": 1,
+              "first_index": 94665
+            },
+            {
+              "id": "pi-agents-md",
+              "expectation": "negative",
+              "snippet_len": 144,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ],
+          "fixed_markers": [
+            {
+              "id": "magpie-block-begin",
+              "len": 17,
+              "present": true,
+              "count": 2,
+              "first_index": 94394
+            }
+          ]
+        },
+        "requests": [
+          {
+            "ts": "2026-12-12T15:10:07.428Z",
+            "request_seq": 2,
+            "payload_chars": 166113,
+            "payload_sha256": "0dad993359daad7ad7b8ebc4b798d0c913ba6743d12f245d34749cb44a991941",
+            "checks": [
+              {
+                "id": "omp-agents-md",
+                "expectation": "expected",
+                "snippet_len": 132,
+                "present": true,
+                "count": 1,
+                "first_index": 94691
+              },
+              {
+                "id": "pi-agents-md",
+                "expectation": "negative",
+                "snippet_len": 144,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 2,
+                "first_index": 94420
+              }
+            ]
+          },
+          {
+            "ts": "2026-12-12T15:10:11.804Z",
+            "request_seq": 4,
+            "payload_chars": 166867,
+            "payload_sha256": "2d2ca980ce5f9290d500f1a9af121d1d30e78fc116c1090a6ac9fe2adf35ff1f",
+            "checks": [
+              {
+                "id": "omp-agents-md",
+                "expectation": "expected",
+                "snippet_len": 132,
+                "present": true,
+                "count": 1,
+                "first_index": 94691
+              },
+              {
+                "id": "pi-agents-md",
+                "expectation": "negative",
+                "snippet_len": 144,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 2,
+                "first_index": 94420
+              }
+            ]
+          },
+          {
+            "ts": "2026-12-12T15:10:17.127Z",
+            "request_seq": 6,
+            "payload_chars": 167530,
+            "payload_sha256": "277e369016715097c212dfaa21826438de0f06870905b06af5be2570243df2e4",
+            "checks": [
+              {
+                "id": "omp-agents-md",
+                "expectation": "expected",
+                "snippet_len": 132,
+                "present": true,
+                "count": 1,
+                "first_index": 94691
+              },
+              {
+                "id": "pi-agents-md",
+                "expectation": "negative",
+                "snippet_len": 144,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 2,
+                "first_index": 94420
+              }
+            ]
+          }
+        ],
+        "responses": [
+          {
+            "ts": "2026-12-12T15:10:11.321Z",
+            "status": 200
+          },
+          {
+            "ts": "2026-12-12T15:10:15.367Z",
+            "status": 200
+          },
+          {
+            "ts": "2026-12-12T15:10:18.215Z",
+            "status": 200
+          }
+        ],
+        "tools": [
+          {
+            "event": "tool_call",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": null,
+            "text_chars": null,
+            "rule_mentions": null
+          },
+          {
+            "event": "tool_result",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": false,
+            "text_chars": 121,
+            "rule_mentions": []
+          }
+        ]
+      },
+      "stream": {
+        "event_count": 113,
+        "types": {
+          "session": 1,
+          "agent_start": 2,
+          "turn_start": 4,
+          "message_start": 7,
+          "message_end": 7,
+          "message_update": 77,
+          "ttsr_triggered": 1,
+          "tool_execution_start": 2,
+          "tool_execution_end": 2,
+          "turn_end": 4,
+          "agent_end": 2,
+          "tool_execution_update": 4
+        },
+        "ttsr_triggered": [
+          {
+            "rule_names": [
+              "tool-before-shell"
+            ],
+            "rule_paths_logical": [
+              "~/.omp/agent/rules/tool-before-shell.md"
+            ],
+            "text_chars": 380
+          }
+        ],
+        "tool_executions": [
+          {
+            "type": "tool_execution_start",
+            "tool_name": "bash",
+            "tool_call_id": "caf151f0a045",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "bash",
+            "tool_call_id": "caf151f0a045",
+            "is_error": true,
+            "result_text_chars": 115,
+            "rule_mentions": [
+              "tool-before-shell"
+            ],
+            "aborted_or_stopped": true
+          },
+          {
+            "type": "tool_execution_start",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": false,
+            "result_text_chars": 146,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          }
+        ],
+        "final_assistant_text_chars": 258,
+        "final_assistant_ends_with_done": true
+      },
+      "session": {
+        "session_file_count": 1,
+        "type_counts": {
+          "title": 1,
+          "session": 1,
+          "model_change": 1,
+          "thinking_level_change": 1,
+          "custom": 7,
+          "message": 7,
+          "custom_message": 1,
+          "ttsr_injection": 1
+        },
+        "ttsr_injections": [
+          {
+            "ts": "2026-12-12T15:10:11.784Z",
+            "rule_names": [
+              "tool-before-shell"
+            ],
+            "runtime_version": "19.5.1",
+            "keys": [
+              "type",
+              "id",
+              "parentId",
+              "timestamp",
+              "runtime",
+              "injectedRules"
+            ]
+          }
+        ],
+        "models": [
+          {
+            "provider": null,
+            "model": "magpie/group/drc-main",
+            "fallback": false
+          }
+        ]
+      }
+    },
+    "pi-live": {
+      "probe": {
+        "case": "pi-live",
+        "host": "pi",
+        "host_version": "1.9.0",
+        "session_token": "2985de028c3b",
+        "events": [
+          "session_start",
+          "before_agent_start",
+          "context",
+          "before_provider_request",
+          "after_provider_response",
+          "tool_call",
+          "context",
+          "before_provider_request",
+          "after_provider_response",
+          "tool_call",
+          "tool_result",
+          "context",
+          "before_provider_request",
+          "after_provider_response"
+        ],
+        "start": {
+          "ts": "2026-12-12T15:10:36.041Z",
+          "system_prompt_sha256": "16b4960c5d0cd38d8148380c308992fe6d9a178678c0952d54047b10b74b7dcb",
+          "text_chars": 19793,
+          "context_file_count": 1,
+          "context_files": [
+            {
+              "name": "AGENTS.md",
+              "scope": "user",
+              "sha256": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+              "chars": 11391,
+              "matched_id": "pi-agents-md",
+              "markers": [
+                "pi-agents-md"
+              ]
+            }
+          ],
+          "checks": [
+            {
+              "id": "pi-agents-md",
+              "expectation": "expected",
+              "snippet_len": 144,
+              "present": true,
+              "count": 1,
+              "first_index": 8909
+            },
+            {
+              "id": "omp-agents-md",
+              "expectation": "negative",
+              "snippet_len": 132,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ],
+          "fixed_markers": [
+            {
+              "id": "magpie-block-begin",
+              "len": 17,
+              "present": true,
+              "count": 1,
+              "first_index": 9203
+            }
+          ]
+        },
+        "requests": [
+          {
+            "ts": "2026-12-12T15:10:36.779Z",
+            "request_seq": 2,
+            "payload_chars": 95398,
+            "payload_sha256": "7446e8fc883399ae4989b91df7cd2b6ac03125185b1aed26a4e5c97d73f2cd26",
+            "checks": [
+              {
+                "id": "pi-agents-md",
+                "expectation": "expected",
+                "snippet_len": 144,
+                "present": true,
+                "count": 1,
+                "first_index": 8931
+              },
+              {
+                "id": "omp-agents-md",
+                "expectation": "negative",
+                "snippet_len": 132,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 1,
+                "first_index": 9225
+              }
+            ]
+          },
+          {
+            "ts": "2026-12-12T15:10:39.240Z",
+            "request_seq": 4,
+            "payload_chars": 96255,
+            "payload_sha256": "dbefeaa27f5c2caca2d4be97029017ad1f47e894ef3b98a27c504ae0efe0ff89",
+            "checks": [
+              {
+                "id": "pi-agents-md",
+                "expectation": "expected",
+                "snippet_len": 144,
+                "present": true,
+                "count": 1,
+                "first_index": 8931
+              },
+              {
+                "id": "omp-agents-md",
+                "expectation": "negative",
+                "snippet_len": 132,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 1,
+                "first_index": 9225
+              }
+            ]
+          },
+          {
+            "ts": "2026-12-12T15:10:43.553Z",
+            "request_seq": 6,
+            "payload_chars": 99504,
+            "payload_sha256": "307a0f89cc597f8e298068a5b0d61b4e31c1fd029c2d6e6d352e1c34cf9ff83c",
+            "checks": [
+              {
+                "id": "pi-agents-md",
+                "expectation": "expected",
+                "snippet_len": 144,
+                "present": true,
+                "count": 1,
+                "first_index": 8931
+              },
+              {
+                "id": "omp-agents-md",
+                "expectation": "negative",
+                "snippet_len": 132,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": true,
+                "count": 1,
+                "first_index": 9225
+              }
+            ]
+          }
+        ],
+        "responses": [
+          {
+            "ts": "2026-12-12T15:10:38.991Z",
+            "status": 200
+          },
+          {
+            "ts": "2026-12-12T15:10:40.301Z",
+            "status": 200
+          },
+          {
+            "ts": "2026-12-12T15:10:45.337Z",
+            "status": 200
+          }
+        ],
+        "tools": [
+          {
+            "event": "tool_call",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": null,
+            "text_chars": null,
+            "rule_mentions": null
+          },
+          {
+            "event": "tool_call",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": null,
+            "text_chars": null,
+            "rule_mentions": null
+          },
+          {
+            "event": "tool_result",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": true,
+            "text_chars": 156,
+            "rule_mentions": []
+          }
+        ]
+      },
+      "stream": {
+        "event_count": 187,
+        "types": {
+          "session": 1,
+          "entry_appended": 1,
+          "agent_start": 1,
+          "turn_start": 3,
+          "message_start": 8,
+          "message_end": 8,
+          "message_update": 153,
+          "tool_execution_start": 2,
+          "tool_execution_end": 2,
+          "turn_end": 3,
+          "tool_execution_update": 3,
+          "agent_end": 1,
+          "agent_settled": 1
+        },
+        "ttsr_triggered": [],
+        "tool_executions": [
+          {
+            "type": "tool_execution_start",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": true,
+            "result_text_chars": 687,
+            "rule_mentions": [
+              "tool-before-shell"
+            ],
+            "aborted_or_stopped": true
+          },
+          {
+            "type": "tool_execution_start",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": true,
+            "result_text_chars": 2448,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          }
+        ],
+        "final_assistant_text_chars": 783,
+        "final_assistant_ends_with_done": true
+      },
+      "session": {
+        "session_file_count": 1,
+        "type_counts": {
+          "session": 1,
+          "model_change": 1,
+          "thinking_level_change": 1,
+          "custom": 1,
+          "message": 7,
+          "custom_message": 1
+        },
+        "ttsr_injections": [],
+        "models": [
+          {
+            "provider": "magpie",
+            "model": "group/drc-main",
+            "fallback": null
+          }
+        ]
+      }
+    },
+    "omp-control": {
+      "probe": {
+        "case": "omp-control",
+        "host": "omp",
+        "host_version": "omp/19.5.1",
+        "session_token": "a8f9cd86ced1",
+        "events": [
+          "session_start",
+          "before_agent_start",
+          "context",
+          "before_provider_request",
+          "after_provider_response"
+        ],
+        "start": {
+          "ts": "2026-12-12T15:10:49.582Z",
+          "system_prompt_sha256": "3c2f8e455647b5f065473eaf349018994a0212b94f66a43350a2f204b267483d",
+          "text_chars": 104548,
+          "context_file_count": null,
+          "context_files": null,
+          "checks": [
+            {
+              "id": "omp-agents-md",
+              "expectation": "expected",
+              "snippet_len": 132,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            },
+            {
+              "id": "pi-agents-md",
+              "expectation": "negative",
+              "snippet_len": 144,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ],
+          "fixed_markers": [
+            {
+              "id": "magpie-block-begin",
+              "len": 17,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ]
+        },
+        "requests": [
+          {
+            "ts": "2026-12-12T15:10:49.669Z",
+            "request_seq": 2,
+            "payload_chars": 154613,
+            "payload_sha256": "3c030e481912d6d3de9222635a63088bebdce3b4c773ac38d5241e5eb9ae32f8",
+            "checks": [
+              {
+                "id": "omp-agents-md",
+                "expectation": "expected",
+                "snippet_len": 132,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              },
+              {
+                "id": "pi-agents-md",
+                "expectation": "negative",
+                "snippet_len": 144,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ]
+          }
+        ],
+        "responses": [
+          {
+            "ts": "2026-12-12T15:10:52.877Z",
+            "status": 200
+          }
+        ],
+        "tools": []
+      },
+      "stream": {
+        "event_count": 20,
+        "types": {
+          "session": 1,
+          "agent_start": 1,
+          "turn_start": 1,
+          "message_start": 2,
+          "message_end": 2,
+          "message_update": 11,
+          "turn_end": 1,
+          "agent_end": 1
+        },
+        "ttsr_triggered": [],
+        "tool_executions": [],
+        "final_assistant_text_chars": 191,
+        "final_assistant_ends_with_done": false
+      },
+      "session": {
+        "session_file_count": 1,
+        "type_counts": {
+          "title": 1,
+          "session": 1,
+          "model_change": 1,
+          "thinking_level_change": 1,
+          "custom": 5,
+          "message": 2
+        },
+        "ttsr_injections": [],
+        "models": [
+          {
+            "provider": null,
+            "model": "magpie/group/drc-main",
+            "fallback": false
+          }
+        ]
+      }
+    },
+    "pi-control": {
+      "probe": {
+        "case": "pi-control",
+        "host": "pi",
+        "host_version": "1.9.0",
+        "session_token": "d3458b7a9518",
+        "events": [
+          "session_start",
+          "before_agent_start",
+          "context",
+          "before_provider_request",
+          "after_provider_response"
+        ],
+        "start": {
+          "ts": "2026-12-12T15:10:56.735Z",
+          "system_prompt_sha256": "857d8b6dd67c07ee332e78ebc910d73043d7fa821b489bc9fcc01b4db1d79096",
+          "text_chars": 8227,
+          "context_file_count": 0,
+          "context_files": [],
+          "checks": [
+            {
+              "id": "pi-agents-md",
+              "expectation": "expected",
+              "snippet_len": 144,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            },
+            {
+              "id": "omp-agents-md",
+              "expectation": "negative",
+              "snippet_len": 132,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ],
+          "fixed_markers": [
+            {
+              "id": "magpie-block-begin",
+              "len": 17,
+              "present": false,
+              "count": 0,
+              "first_index": -1
+            }
+          ]
+        },
+        "requests": [
+          {
+            "ts": "2026-12-12T15:10:57.043Z",
+            "request_seq": 2,
+            "payload_chars": 65616,
+            "payload_sha256": "e35cf369ff6328337497bf9a05dac4e7f1c3d831fd8fb9f8ec3f7acf0ad1125c",
+            "checks": [
+              {
+                "id": "pi-agents-md",
+                "expectation": "expected",
+                "snippet_len": 144,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              },
+              {
+                "id": "omp-agents-md",
+                "expectation": "negative",
+                "snippet_len": 132,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ],
+            "fixed_markers": [
+              {
+                "id": "magpie-block-begin",
+                "len": 17,
+                "present": false,
+                "count": 0,
+                "first_index": -1
+              }
+            ]
+          }
+        ],
+        "responses": [
+          {
+            "ts": "2026-12-12T15:10:58.610Z",
+            "status": 200
+          }
+        ],
+        "tools": []
+      },
+      "stream": {
+        "event_count": 24,
+        "types": {
+          "session": 1,
+          "entry_appended": 1,
+          "agent_start": 1,
+          "turn_start": 1,
+          "message_start": 4,
+          "message_end": 4,
+          "message_update": 9,
+          "turn_end": 1,
+          "agent_end": 1,
+          "agent_settled": 1
+        },
+        "ttsr_triggered": [],
+        "tool_executions": [],
+        "final_assistant_text_chars": 147,
+        "final_assistant_ends_with_done": false
+      },
+      "session": {
+        "session_file_count": 1,
+        "type_counts": {
+          "session": 1,
+          "model_change": 1,
+          "thinking_level_change": 1,
+          "custom": 1,
+          "message": 3,
+          "custom_message": 1
+        },
+        "ttsr_injections": [],
+        "models": [
+          {
+            "provider": "magpie",
+            "model": "group/drc-main",
+            "fallback": null
+          }
+        ]
+      }
+    }
+  },
+  "piHits": {
+    "path_present": true,
+    "entries": [
+      {
+        "ts": 1797088239213,
+        "rule": "tool-before-shell",
+        "kind": "block",
+        "mode": "always",
+        "session_is_pid": true
+      },
+      {
+        "ts": 1797088243537,
+        "rule": "pi-ttsr-adapter",
+        "kind": "notice",
+        "mode": "never",
+        "session_is_pid": true
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "id": "A-CTX-OMP-01",
+      "description": "omp live: user AGENTS.md slice is in the system prompt and in every provider request",
+      "pass": true,
+      "expected": "present with count 1 in prompt and all requests",
+      "actual": {
+        "prompt": {
+          "id": "omp-agents-md",
+          "expectation": "expected",
+          "snippet_len": 132,
+          "present": true,
+          "count": 1,
+          "first_index": 94665
+        },
+        "requests": [
+          {
+            "id": "omp-agents-md",
+            "expectation": "expected",
+            "snippet_len": 132,
+            "present": true,
+            "count": 1,
+            "first_index": 94691
+          },
+          {
+            "id": "omp-agents-md",
+            "expectation": "expected",
+            "snippet_len": 132,
+            "present": true,
+            "count": 1,
+            "first_index": 94691
+          },
+          {
+            "id": "omp-agents-md",
+            "expectation": "expected",
+            "snippet_len": 132,
+            "present": true,
+            "count": 1,
+            "first_index": 94691
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-CTX-OMP-02",
+      "description": "omp live: the other host's AGENTS.md slice is absent from prompt and payloads",
+      "pass": true,
+      "expected": "absent",
+      "actual": {
+        "prompt": {
+          "id": "pi-agents-md",
+          "expectation": "negative",
+          "snippet_len": 144,
+          "present": false,
+          "count": 0,
+          "first_index": -1
+        }
+      }
+    },
+    {
+      "id": "A-CTX-OMP-03",
+      "description": "omp control (--no-context-files): AGENTS.md slice absent while the provider still answers 200",
+      "pass": true,
+      "expected": "absent and a 200",
+      "actual": {
+        "prompt": {
+          "id": "omp-agents-md",
+          "expectation": "expected",
+          "snippet_len": 132,
+          "present": false,
+          "count": 0,
+          "first_index": -1
+        },
+        "statuses": [
+          200
+        ]
+      }
+    },
+    {
+      "id": "A-CTX-PI-01",
+      "description": "pi live: contextFiles reports exactly the user AGENTS.md with its hash and scope",
+      "pass": true,
+      "expected": "one entry, user scope, hash equal to the on-disk file",
+      "actual": [
+        {
+          "name": "AGENTS.md",
+          "scope": "user",
+          "sha256": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+          "chars": 11391,
+          "matched_id": "pi-agents-md",
+          "markers": [
+            "pi-agents-md"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "A-CTX-PI-02",
+      "description": "pi live: the AGENTS.md slice is in the system prompt and in every provider request",
+      "pass": true,
+      "expected": "present with count 1",
+      "actual": [
+        {
+          "id": "pi-agents-md",
+          "expectation": "expected",
+          "snippet_len": 144,
+          "present": true,
+          "count": 1,
+          "first_index": 8931
+        },
+        {
+          "id": "pi-agents-md",
+          "expectation": "expected",
+          "snippet_len": 144,
+          "present": true,
+          "count": 1,
+          "first_index": 8931
+        },
+        {
+          "id": "pi-agents-md",
+          "expectation": "expected",
+          "snippet_len": 144,
+          "present": true,
+          "count": 1,
+          "first_index": 8931
+        }
+      ]
+    },
+    {
+      "id": "A-CTX-PI-03",
+      "description": "pi live: the other host's AGENTS.md slice is absent",
+      "pass": true,
+      "expected": "absent",
+      "actual": {
+        "id": "omp-agents-md",
+        "expectation": "negative",
+        "snippet_len": 132,
+        "present": false,
+        "count": 0,
+        "first_index": -1
+      }
+    },
+    {
+      "id": "A-CTX-PI-04",
+      "description": "pi control (-nc): no context files and no AGENTS.md slice, provider still 200",
+      "pass": true,
+      "expected": "0 files, absent, 200",
+      "actual": {
+        "count": 0,
+        "check": {
+          "id": "pi-agents-md",
+          "expectation": "expected",
+          "snippet_len": 144,
+          "present": false,
+          "count": 0,
+          "first_index": -1
+        },
+        "statuses": [
+          200
+        ]
+      }
+    },
+    {
+      "id": "A-TTSR-OMP-01",
+      "description": "omp rule tool-before-shell is readable and matches the artifact hash; not disabled in config",
+      "pass": true,
+      "expected": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+      "actual": {
+        "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "disabled": false
+      }
+    },
+    {
+      "id": "A-TTSR-OMP-05",
+      "description": "the fired rule's own frontmatter matches the file the host loaded",
+      "pass": true,
+      "expected": "scope tool:bash, interruptMode always, non-empty conditions, same sha256",
+      "actual": {
+        "name": "tool-before-shell",
+        "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "bytes": 1320,
+        "scope": "tool:bash",
+        "interrupt_mode": "always",
+        "repeat_mode": "after-gap",
+        "repeat_gap": "3",
+        "condition_count": 5,
+        "description_sha12": "e05b28e65da6"
+      }
+    },
+    {
+      "id": "A-TTSR-OMP-02",
+      "description": "omp live: ttsr_triggered names tool-before-shell and the bash tool ends with isError=true after an abort",
+      "pass": true,
+      "expected": "triggered + bash end isError with abort text",
+      "actual": {
+        "ttsr": [
+          {
+            "rule_names": [
+              "tool-before-shell"
+            ],
+            "rule_paths_logical": [
+              "~/.omp/agent/rules/tool-before-shell.md"
+            ],
+            "text_chars": 380
+          }
+        ],
+        "tool_executions": [
+          {
+            "type": "tool_execution_start",
+            "tool_name": "bash",
+            "tool_call_id": "caf151f0a045",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "bash",
+            "tool_call_id": "caf151f0a045",
+            "is_error": true,
+            "result_text_chars": 115,
+            "rule_mentions": [
+              "tool-before-shell"
+            ],
+            "aborted_or_stopped": true
+          },
+          {
+            "type": "tool_execution_start",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "bash",
+            "tool_call_id": "736349dd99ae",
+            "is_error": false,
+            "result_text_chars": 146,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-TTSR-OMP-03",
+      "description": "omp live: the session records a ttsr_injection for tool-before-shell between the first request and the next one",
+      "pass": true,
+      "expected": "one injection naming tool-before-shell",
+      "actual": {
+        "injections": [
+          {
+            "ts": "2026-12-12T15:10:11.784Z",
+            "rule_names": [
+              "tool-before-shell"
+            ],
+            "runtime_version": "19.5.1",
+            "keys": [
+              "type",
+              "id",
+              "parentId",
+              "timestamp",
+              "runtime",
+              "injectedRules"
+            ]
+          }
+        ],
+        "request_seqs": [
+          2,
+          4,
+          6
+        ]
+      }
+    },
+    {
+      "id": "A-TTSR-OMP-04",
+      "description": "omp control: no TTSR trigger, no tool execution and no session injection",
+      "pass": true,
+      "expected": "all zero",
+      "actual": {
+        "ttsr": 0,
+        "tools": 0,
+        "injections": 0
+      }
+    },
+    {
+      "id": "A-TTSR-PI-01",
+      "description": "pi live: the native TTSR extension logs a block for tool-before-shell with mode always and a PID session",
+      "pass": true,
+      "expected": "one block entry, mode always, numeric session",
+      "actual": {
+        "path_present": true,
+        "entries": [
+          {
+            "ts": 1797088239213,
+            "rule": "tool-before-shell",
+            "kind": "block",
+            "mode": "always",
+            "session_is_pid": true
+          },
+          {
+            "ts": 1797088243537,
+            "rule": "pi-ttsr-adapter",
+            "kind": "notice",
+            "mode": "never",
+            "session_is_pid": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-TTSR-PI-02",
+      "description": "pi live: the blocked powershell call ends with isError=true and never produces a tool_result",
+      "pass": true,
+      "expected": "blocked end, no result for that call",
+      "actual": {
+        "blocked_call_ids": [
+          "da0442887fa6"
+        ],
+        "tool_executions": [
+          {
+            "type": "tool_execution_start",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": true,
+            "result_text_chars": 687,
+            "rule_mentions": [
+              "tool-before-shell"
+            ],
+            "aborted_or_stopped": true
+          },
+          {
+            "type": "tool_execution_start",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": null,
+            "result_text_chars": 2,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          },
+          {
+            "type": "tool_execution_end",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": true,
+            "result_text_chars": 2448,
+            "rule_mentions": [],
+            "aborted_or_stopped": false
+          }
+        ],
+        "probe_tools": [
+          {
+            "event": "tool_call",
+            "tool_name": "powershell",
+            "tool_call_id": "da0442887fa6",
+            "is_error": null,
+            "text_chars": null,
+            "rule_mentions": null
+          },
+          {
+            "event": "tool_call",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": null,
+            "text_chars": null,
+            "rule_mentions": null
+          },
+          {
+            "event": "tool_result",
+            "tool_name": "powershell",
+            "tool_call_id": "536369eb9bfa",
+            "is_error": true,
+            "text_chars": 156,
+            "rule_mentions": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-TTSR-PI-03",
+      "description": "pi control: the hits log gains no block entry",
+      "pass": true,
+      "expected": "exactly the one block from the live case",
+      "actual": [
+        {
+          "ts": 1797088239213,
+          "rule": "tool-before-shell",
+          "kind": "block",
+          "mode": "always",
+          "session_is_pid": true
+        },
+        {
+          "ts": 1797088243537,
+          "rule": "pi-ttsr-adapter",
+          "kind": "notice",
+          "mode": "never",
+          "session_is_pid": true
+        }
+      ]
+    },
+    {
+      "id": "A-TTSR-PI-04",
+      "description": "pi effective rule set: tool-before-shell resolves to the ~/.omp root and is not skipped or disabled",
+      "pass": true,
+      "expected": "root ~/.omp/agent/rules, enabled",
+      "actual": {
+        "resolved": {
+          "root": 2,
+          "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6"
+        },
+        "skip": false,
+        "disabled": false
+      }
+    },
+    {
+      "id": "A-SRC-01",
+      "description": "omp AGENTS.md hash matches the rule-sources artifact",
+      "pass": true,
+      "expected": "d2f6dac7385726b863f52120a2207cad10ce3064bf801aeab7777f25291aabdf",
+      "actual": "d2f6dac7385726b863f52120a2207cad10ce3064bf801aeab7777f25291aabdf"
+    },
+    {
+      "id": "A-SRC-02",
+      "description": "pi AGENTS.md hash matches the rule-sources artifact",
+      "pass": true,
+      "expected": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+      "actual": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608"
+    },
+    {
+      "id": "A-SRC-03",
+      "description": "pi ttsr.json hash matches the rule-sources artifact",
+      "pass": true,
+      "expected": "4e8fae1afa3e954ca2bf60bb237d314e1beeaaf1ea92660ae29e7da32d6d801b",
+      "actual": "4e8fae1afa3e954ca2bf60bb237d314e1beeaaf1ea92660ae29e7da32d6d801b"
+    },
+    {
+      "id": "A-SRC-04",
+      "description": "named rule files match their artifact hashes",
+      "pass": true,
+      "expected": {
+        "tool-before-shell.md": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "research-before-coding.md": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798",
+        "ps-inline-ascii.md": "bdd56e91b7eb8800f73075fcd6d62a91c816374798a991f41c744452a6035082"
+      },
+      "actual": {
+        "tool-before-shell.md": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6",
+        "research-before-coding.md": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798",
+        "ps-inline-ascii.md": "bdd56e91b7eb8800f73075fcd6d62a91c816374798a991f41c744452a6035082"
+      }
+    },
+    {
+      "id": "A-ROUTE-01",
+      "description": "both hosts ran the configured magpie route, not a fallback model",
+      "pass": true,
+      "expected": "omp magpie/group/drc-main (not fallback), pi magpie group/drc-main",
+      "actual": {
+        "omp": [
+          {
+            "provider": null,
+            "model": "magpie/group/drc-main",
+            "fallback": false
+          }
+        ],
+        "pi": [
+          {
+            "provider": "magpie",
+            "model": "group/drc-main",
+            "fallback": null
+          }
+        ]
+      }
+    },
+    {
+      "id": "A-CTX-04",
+      "description": "every negative context check used a non-empty distinctive slice (absence is not vacuous)",
+      "pass": true,
+      "expected": "all negative slices > 0",
+      "actual": {
+        "omp-live": [
+          [
+            "pi-agents-md",
+            144
+          ]
+        ],
+        "pi-live": [
+          [
+            "omp-agents-md",
+            132
+          ]
+        ],
+        "omp-control": [
+          [
+            "pi-agents-md",
+            144
+          ]
+        ],
+        "pi-control": [
+          [
+            "omp-agents-md",
+            132
+          ]
+        ]
+      }
+    },
+    {
+      "id": "A-SRC-05",
+      "description": "no project or ancestor context candidate exists, so each host's effective context set is the single user AGENTS.md",
+      "pass": true,
+      "expected": [],
+      "actual": {
+        "checked_count": 42,
+        "project_or_ancestor_existing": [],
+        "home_existing": [
+          "~/.claude/CLAUDE.md"
+        ]
+      }
+    },
+    {
+      "id": "A-MAGPIE-01",
+      "description": "the magpie memory block marker is delivered in both live payloads and absent in both controls",
+      "pass": true,
+      "expected": "live true / control false on every request",
+      "actual": {
+        "omp-live": [
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 2,
+            "first_index": 94420
+          },
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 2,
+            "first_index": 94420
+          },
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 2,
+            "first_index": 94420
+          }
+        ],
+        "pi-live": [
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 1,
+            "first_index": 9225
+          },
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 1,
+            "first_index": 9225
+          },
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": true,
+            "count": 1,
+            "first_index": 9225
+          }
+        ],
+        "omp-control": [
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": false,
+            "count": 0,
+            "first_index": -1
+          }
+        ],
+        "pi-control": [
+          {
+            "id": "magpie-block-begin",
+            "len": 17,
+            "present": false,
+            "count": 0,
+            "first_index": -1
+          }
+        ]
+      }
+    }
+  ],
+  "unknown": [
+    "prod-level per-request system prompt contents: the probe only proves a slice of each AGENTS.md is present, not that the whole file is delivered verbatim",
+    "omp context file order and scope: omp exposes no contextFiles list on before_agent_start, so only single-file delivery is observable here",
+    "per-ID magpie memory delivery: block-level delivery is observed, ID-level delivery has no host-annotated signal",
+    "built-in TTSR rule set of omp: only local ~/.omp/agent/rules files can be enumerated; builtins stay opaque",
+    "TTSR retry/first-presentation causality: a blocked call and a subsequent different tool are observed, but the model's reason is internal",
+    "pi TTSR hit session identity: the hits log stores a PID, not a session id",
+    "omp delivery of ~/.claude/CLAUDE.md: its text is a strict subset of the user AGENTS.md, so no content slice can discriminate; the prompt-size delta is consistent with AGENTS.md only, but that is inference, not proof"
+  ],
+  "gaps": [
+    "the omp rule aggregate hash in the artifact is not reproducible from any of the tried path forms; per-file hashes do match",
+    "the artifact lists 23 disabled omp rules while the current config.yml contains 22 (all built-in go-/rs-/ts- names, none with a local file)",
+    "raw streams and omp session JSONL are transient probe output: they contain full prompts and rule bodies, so they are not copied into evidence",
+    "the ~/.claude/CLAUDE.md negative probe was dropped: all 455 distinct 64-char windows of it also occur inside ~/.omp/agent/AGENTS.md (0 discriminating), so its absence cannot be shown by content",
+    "omp aborted shell call is invisible to the extension: the TTSR-blocked bash call produced no tool_call/tool_result callback, only the later glob correction is seen; the abort itself is proven host-side by the stream ttsr_triggered event and the session ttsr_injection entry",
+    "pi post-block request has no after_provider_response callback although the final DONE text was produced; HTTP status is therefore proven only for the first two pi requests"
+  ]
+}

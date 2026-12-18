@@ -1,0 +1,13 @@
+{
+  "case_id": "gap.transport.missing_evidence",
+  "kind": "transport_state",
+  "cohort": "fixture",
+  "description": "Required evidence is missing (e.g. no final request boundary). transport_state=missing_evidence; must not be inferred as a delivered or missed rule.",
+  "host": "pi",
+  "request": { "request_id": "req.tx.003" },
+  "transport_state": "missing_evidence",
+  "expected": {
+    "deterministic_receipt_emitted": true,
+    "delivery_state": "unknown"
+  }
+}

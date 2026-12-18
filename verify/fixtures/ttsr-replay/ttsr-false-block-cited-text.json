@@ -1,0 +1,11 @@
+{
+  "case": "C.1",
+  "description": "Real block fired (isError=true, ttsr_abort), but the match is on a cited/plain-text reference that is semantically inapplicable. False-block candidate; original block is NOT released.",
+  "tool_name": "read",
+  "observed": {
+    "stage": "interrupted",
+    "semantic_applicable": false,
+    "result_text": [{ "type": "text", "text": "command aborted (ttsr_abort)" }]
+  },
+  "expected": { "original_block_released": false }
+}

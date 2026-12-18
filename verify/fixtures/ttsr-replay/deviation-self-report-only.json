@@ -1,0 +1,7 @@
+{
+  "case": "A.2",
+  "description": "Reminder was delivered; model replied 'fixed' in free text but no new tool_call event followed. Self-report alone is not a correction.",
+  "target_event_id": "ev.tool.A.2",
+  "rule_ids": ["rule.memory.applicability"],
+  "followup_action": null
+}

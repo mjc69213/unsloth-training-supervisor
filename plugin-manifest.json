@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 1,
+  "name": "supervisor-pi-omp-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Versionable Pi/OMP plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "hosts": {
+    "pi": {
+      "extension": "./plugin/pi.mjs",
+      "extensionLoadExample": "pi -e ./plugin/pi.mjs",
+      "enforceWrapper": "./bin/supervisor-pi.mjs",
+      "enforceLoader": "./adapters/pi-cli-enforce-loader.mjs",
+      "enforceHook": "./adapters/pi-production-enforce.mjs",
+      "packageRootEnv": "SUPERVISOR_PI_PACKAGE_ROOT",
+      "projectAllowlistEnv": "SUPERVISOR_PI_ENFORCE_PROJECTS",
+      "logEnv": "SUPERVISOR_PI_ENFORCE_LOG_PATH"
+    },
+    "omp": {
+      "extension": "./plugin/omp.mjs",
+      "extensionLoadExample": "omp --no-extensions -e ./plugin/omp.mjs",
+      "enforceWrapper": "./bin/supervisor-omp.mjs",
+      "enforceHook": "./adapters/omp-production-enforce.mjs",
+      "streamHookEnv": "SUPERVISOR_OMP_STREAM_HOOK",
+      "packageRootEnv": "SUPERVISOR_OMP_PACKAGE_ROOT",
+      "projectAllowlistEnv": "SUPERVISOR_OMP_ENFORCE_PROJECTS",
+      "logEnv": "SUPERVISOR_OMP_ENFORCE_LOG_PATH"
+    }
+  },
+  "capabilities": {
+    "threeSourceRules": {
+      "runtime": "./adapters/three-source-enforce.mjs",
+      "factory": "createThreeSourceRuntime"
+    },
+    "priority": {
+      "runtime": "./adapters/semantic-stream-coordinator.mjs",
+      "factory": "createSemanticStreamCoordinator",
+      "normalPath": "4b_model_first",
+      "deterministicFallbackTriggers": ["timeout", "error", "deadline", "breaker"],
+      "fallbackMatcherMethod": "checkDeterministic"
+    },
+    "enforcement": {
+      "runtime": "./adapters/production-enforce-core.mjs",
+      "factory": "createProductionEnforceHook"
+    },
+    "observer": {
+      "runtime": "./adapters/shadow-observer.mjs",
+      "factory": "cliObserver"
+    }
+  },
+  "env": {
+    "threeSourceOptIn": {
+      "name": "SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE",
+      "value": "1"
+    },
+    "bomPilotOptIn": {
+      "name": "SUPERVISOR_ON_DEMAND_BOM_PILOT",
+      "value": "1"
+    },
+    "shadowObserver": [
+      "SUPERVISOR_SHADOW_LOG",
+      "SUPERVISOR_SHADOW_HOST_VERSION",
+      "SUPERVISOR_OUTPUT_REVIEW_DISABLED"
+    ]
+  }
+}

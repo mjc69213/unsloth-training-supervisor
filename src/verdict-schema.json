@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:unsloth-training:supervisor:deep-verdict:1.0",
+  "title": "Deep supervisor model output",
+  "description": "Output contract for the local zero-training deep supervisor. Field definitions are not copied: the canonical $defs/Verdict in event-envelope.schema.json remains the single source of truth. This document only points at it and adds the local attribution rule that any non-allow verdict must carry at least one evidence reference; the ledger and projection membership checks are procedural and run in deep-supervisor.mjs.",
+  "$ref": "urn:unsloth-training:supervisor:event-envelope:1.0#/$defs/Verdict",
+  "allOf": [
+    {
+      "if": {
+        "type": "object",
+        "required": ["decision"],
+        "properties": {
+          "decision": {
+            "enum": ["revise", "hold", "block"]
+          }
+        }
+      },
+      "then": {
+        "type": "object",
+        "required": ["evidence_refs"],
+        "properties": {
+          "evidence_refs": {
+            "type": "array",
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}

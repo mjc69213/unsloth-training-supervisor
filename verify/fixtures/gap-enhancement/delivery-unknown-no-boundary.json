@@ -1,0 +1,25 @@
+{
+  "case_id": "gap.delivery.unknown_no_final_boundary",
+  "kind": "rule_delivery",
+  "cohort": "fixture",
+  "description": "Packaging receipt absent and final request boundary not exported → delivery_state unknown. Must NOT be attributed to budget.",
+  "host": "pi",
+  "request": {
+    "request_id": "req.delivery.003",
+    "interaction_id": "i.delivery.003",
+    "turn_id": "t.delivery.003",
+    "session_id": "s.delivery.003"
+  },
+  "boundary_evidence": {
+    "agents_header_present": true,
+    "magpie_block_present": false,
+    "packaging_receipt": null,
+    "final_request_exported": false
+  },
+  "expected": {
+    "delivery_state": "unknown",
+    "reason_code": null,
+    "transport_state": "not_called",
+    "reminder_planned": false
+  }
+}

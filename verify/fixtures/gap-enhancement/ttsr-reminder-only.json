@@ -1,0 +1,19 @@
+{
+  "case_id": "gap.ttsr.reminder_only_configured",
+  "kind": "ttsr_miss",
+  "cohort": "fixture",
+  "description": "Rule configured interruptMode=never. Reminder-only is by-design; control case for the miss detector.",
+  "host": "omp",
+  "rule_config": {
+    "rule_source_id": "src.ttsr.omp.research-before-coding",
+    "interrupt_mode": "never"
+  },
+  "observed": {
+    "stage": "reminder_delivered",
+    "action_continued": true
+  },
+  "expected": {
+    "miss_detected": false,
+    "reminder_planned": false
+  }
+}

@@ -1,0 +1,223 @@
+{
+  "schema": "rule-sources/1",
+  "observed_at": "2026-12-12T14:53:00+08:00",
+  "collector": "RuleSourceEvidence (omp subagent)",
+  "conventions": {
+    "~": "$HOME (user home)",
+    "$CWD": "session working directory (omp launch dir under the system temp dir)",
+    "project_root": "D:/software/Unsloth-training",
+    "S-SRC-01": "this subagent's omp session JSONL; locate via path_pattern"
+  },
+  "hosts": {
+    "omp": "19.5.1",
+    "pi": "1.9.0"
+  },
+  "magpie_memory_server": "0.1.6176",
+  "cwd": "$CWD",
+  "session_evidence": {
+    "evidence_id": "S-SRC-01",
+    "path_pattern": "~/.omp/agent/sessions/<project-slug>/<timestamp>_<session-id>/<agent-id>.jsonl",
+    "agent_id": "RuleSourceEvidence"
+  },
+  "agents_md": [
+    {
+      "host": "omp",
+      "path": "~/.omp/agent/AGENTS.md",
+      "bytes": 21341,
+      "mtime": "2026-12-12T11:59:10.604941800+08:00",
+      "sha256": "d2f6dac7385726b863f52120a2207cad10ce3064bf801aeab7777f25291aabdf",
+      "scope": "user",
+      "has_magpie_block": true
+    },
+    {
+      "host": "pi",
+      "path": "~/.pi/agent/AGENTS.md",
+      "bytes": 21906,
+      "mtime": "2026-12-12T11:59:10.593382700+08:00",
+      "sha256": "771564a97ffc9c19f7cdb9f3b9d1b2b0f2b9e010ceaf280e10bd159b43df4608",
+      "scope": "user",
+      "has_magpie_block": true
+    }
+  ],
+  "project_agents_md": {
+    "checked_absent": [
+      "D:/software/Unsloth-training/**/AGENTS.md",
+      "$CWD/AGENTS.md",
+      "$LOCALAPPDATA/AGENTS.md",
+      "$APPDATA/AGENTS.md",
+      "$HOME/AGENTS.md"
+    ],
+    "not_checked": [
+      "D:/software/Unsloth-training/.omp/AGENTS.md",
+      "D:/software/Unsloth-training/.claude/CLAUDE.md",
+      "D:/software/Unsloth-training/AGENTS.override.md",
+      "D:/software/Unsloth-training/CLAUDE.md",
+      "~/.omp/profiles/*/agent/AGENTS.md",
+      "contextFiles.extra and plugin-provided context",
+      "pi AGENTS.override.md / CLAUDE.md candidates"
+    ],
+    "conclusion": "only the listed paths were verified absent; actual loaded context set and per-request payload are unknown"
+  },
+  "load_order": {
+    "omp": {
+      "order": ["user", "outermost_project", "closer_project", "cwd"],
+      "same_dir_precedence": [".omp/AGENTS.md", ".claude/CLAUDE.md", ".agents|.agent/AGENTS.md", "AGENTS.md", "CLAUDE.md"],
+      "import_depth": 5,
+      "doc": "https://omp.sh/docs/context-files"
+    },
+    "pi": {
+      "order": ["agent_dir", "cwd_and_parents"],
+      "override": "AGENTS.override.md replaces same-dir AGENTS.md/CLAUDE.md only",
+      "project_trust_required": false,
+      "doc": "https://pi.dev/docs/latest/configuration"
+    },
+    "delivery": "documented: context files sent with every request; per-request payload not exported"
+  },
+  "magpie": {
+    "agent_id": "omp",
+    "project_key": "dir:D:/software/Unsloth-training",
+    "scopes": ["global", "project:dir:D:/software/Unsloth-training", "agent:omp"],
+    "rule_samples": [
+      {"id": "m_5802ca0a7ea6", "kind": "rule", "scope": "everywhere", "updated": "2026-12-10T21:33+08:00"},
+      {"id": "m_63e6da7b82d8", "kind": "rule", "scope": "everywhere", "updated": "2026-12-10T12:03+08:00"},
+      {"id": "m_ef16c080c1b0", "kind": "rule", "scope": "everywhere", "updated": "2026-12-10T11:55+08:00"},
+      {"id": "m_e4e6963dd390", "kind": "rule", "scope": "everywhere", "updated": "2026-12-10T11:55+08:00"},
+      {"id": "m_c2e760ca4ce6", "kind": "rule", "scope": "everywhere", "updated": "2026-12-10T11:55+08:00"}
+    ],
+    "version_key": "memory ID + updated timestamp + scope (no version/hash field exposed)",
+    "unresolved_refs": [
+      {"ref": "mem:0688ae9711c4", "in_rule": "tool-before-shell", "lookup_result": "no match for this query (--scope all)"},
+      {"ref": "mem:46c99e736858", "in_rule": "ps-inline-ascii", "lookup_result": "not resolved by the same official query"}
+    ],
+    "unresolved_refs_inference_limit": "a single failed query proves neither absence nor a different ID space; status stays unknown",
+    "states": {
+      "saved": "observed",
+      "published": "unknown",
+      "startup_snapshot": "observed_block_level_only",
+      "context_loaded_per_id": "unknown",
+      "realtime_retrieval_delivery": "observed_for_this_agent_only"
+    }
+  },
+  "ttsr": {
+    "omp": {
+      "rule_roots": ["~/.omp/agent/rules", "<project>/.omp/rules", "<project>/.agents/rules", "<project>/.agent/rules", "plugins"],
+      "active_corpus": {
+        "path": "~/.omp/agent/rules",
+        "file_count": 57,
+        "aggregate_sha256": "b1272ebb0246ba1bb249be67717ac2fc968216b7e4d8644df8691f14fba44ef1"
+      },
+      "checked_absent_roots": ["$CWD/.omp/rules", "$CWD/.pi/rules", "~/.agents/rules", "~/.agent/rules"],
+      "config": {
+        "path": "~/.omp/agent/config.yml",
+        "ttsr_key_line": 176,
+        "disabled_rules_count": 23,
+        "overrides": {"interruptMode": null, "repeatMode": null, "contextMode": null, "builtinRules": null}
+      },
+      "version_key": "rule name (filename) + content sha256 + root + effective-set aggregate hash",
+      "reload": ["session start", "/new", "/clear"],
+      "decision_store": {
+        "session_jsonl_entry_type": "ttsr_injection",
+        "entry_keys": ["id", "injectedRules", "parentId", "runtime", "timestamp", "type"],
+        "delivery_surfaces": ["system-interrupt", "system-reminder"],
+        "transcripts_db_has_rule_decisions": false,
+        "evidence_id": "S-SRC-01",
+        "doc": "https://omp.sh/docs/session-format"
+      }
+    },
+    "pi": {
+      "config": {
+        "path": "~/.pi/agent/ttsr.json",
+        "bytes": 482,
+        "mtime": "2026-12-06T13:19:41.220932800+08:00",
+        "sha256": "4e8fae1afa3e954ca2bf60bb237d314e1beeaaf1ea92660ae29e7da32d6d801b",
+        "enabled": true,
+        "ruleRoots": ["~/.pi/agent/rules", "<cwd>/.pi/rules", "~/.omp/agent/rules"],
+        "disabledRules": [],
+        "skip": ["memory-store-no-direct-write", "ollama-via-gateway", "ps-file-guard-audit"],
+        "overrides": {},
+        "interruptMode": "always",
+        "repeatMode": "once",
+        "repeatGap": 10,
+        "guards": {"file-search": true, "memory-write": true, "ollama-call": true, "artifact-audit": true, "self-audit": true}
+      },
+      "native_rules": {
+        "path": "~/.pi/agent/rules",
+        "file_count": 3,
+        "aggregate_sha256": "11ef42e7e6f1881bb98cbb929aa4cae690bd5a48c0421a195c088115504a5119",
+        "files": [
+          {"name": "pi-ttsr-adapter.md", "bytes": 3201},
+          {"name": "research-discipline.md", "bytes": 2886},
+          {"name": "skill-routing.md", "bytes": 3025}
+        ]
+      },
+      "precedence": "later ruleRoots override same-named earlier roots (rules.ts loadRules: byName.set)",
+      "loader": "~/.pi/agent/extensions/ttsr/rules.ts",
+      "decision_store": {
+        "path": "~/.omp/agent/ttsr-evolution/pi-hits.log",
+        "format": "jsonl",
+        "fields": ["ts", "rule", "kind", "mode", "session(pid)"],
+        "writer": "~/.pi/agent/extensions/ttsr/index.ts appendFileSync",
+        "env_override": "TTSR_HITS_LOG"
+      },
+      "compat_limits": ["astCondition recorded not evaluated", "question rules not evaluated", "regex via JS RegExp not linear engine"]
+    }
+  },
+  "observed_triggers": [
+    {"evidence_id": "E-RULE-omp-01", "host": "omp", "rule": "tool-before-shell", "path": "~/.omp/agent/rules/tool-before-shell.md", "sha256": "5db257889d7d80feba02de3ce2106f1942549ab99c5ef970b68b562f4b94d6b6", "mode": "always", "effect": "blocked_before_execution"},
+    {"evidence_id": "E-RULE-omp-02", "host": "omp", "rule": "research-before-coding", "path": "~/.omp/agent/rules/research-before-coding.md", "sha256": "69959465d307e94da278866e4b58da6b0a18f1881bfc99d01676cfb9feb41798", "mode": "never", "effect": "reminder_after_tool"},
+    {"evidence_id": "E-RULE-omp-03", "host": "omp", "rule": "ps-inline-ascii", "path": "~/.omp/agent/rules/ps-inline-ascii.md", "mode": "never", "effect": "reminder_after_tool"}
+  ],
+  "probe_context_source": {
+    "observed_at": "2026-12-12T15:55:00+08:00..2026-12-12T15:57:06+08:00",
+    "dir": "supervisor/verify/probes/context-source",
+    "fixtures": [
+      {"evidence_id": "P-CTX-01", "path": "fixture/AGENTS.md", "bytes": 184, "marker": "CTXPROBE-7f3a91c4", "sha256": "2e0bd1cc603be3327d324748c431bf4db257f5f43e895e6ce915d38a67824efb"},
+      {"evidence_id": "P-CTX-02", "path": "nested/AGENTS.md", "bytes": 139, "marker": "CTXPROBE-PARENT-9c41e2b7", "sha256": "30a0b9b73ce4a7ff9f79977c432da813c9534ed32a40e776319550739120beb6"},
+      {"evidence_id": "P-CTX-03", "path": "nested/cwd/AGENTS.md", "bytes": 136, "marker": "CTXPROBE-CHILD-9c41e2b7", "sha256": "fa72f78e71182a48e0d344bffe2f38a79e8b277a629cc69a98d09cdaff191b8e"}
+    ],
+    "code": [
+      {"evidence_id": "P-CTX-04", "path": "probe-ctx.js", "sha256": "f2901ebe05c13d1084156f902388ebd089aea55929eaf55cea0365f5d02a9b63"},
+      {"evidence_id": "P-CTX-05", "path": "run.sh", "sha256": "a082c7a54a1f6b4b2e2063980437a80a43c2ac2e84e1a5dd4c2c427cb103d1d9"}
+    ],
+    "invocation": "bash run.sh all",
+    "isolation": ["--no-session", "-e probe-ctx.js", "--no-extensions/-ne", "control adds --no-context-files / -nc"],
+    "event_hooks": ["session_start", "before_agent_start", "context", "before_provider_request", "after_provider_response"],
+    "fields_whitelist": ["seq", "ts", "host", "host_version", "control_no_context", "event", "reason", "session_token", "request_seq", "payload_call", "text_chars", "markers", "message_count", "context_file_count", "context_files", "event_keys", "status"],
+    "cases": [
+      {"case": "omp-on", "host_version": "omp/19.5.1", "event": "before_provider_request", "marker_count": 1, "first_index": 101151, "payload_chars": 157789, "status": 200},
+      {"case": "omp-control", "host_version": "omp/19.5.1", "event": "before_provider_request", "marker_count": 0, "payload_chars": 146213, "status": 200},
+      {"case": "omp-nested", "host_version": "omp/19.5.1", "event": "before_provider_request", "markers": [{"marker": "CTXPROBE-PARENT-9c41e2b7", "first_index": 101165}, {"marker": "CTXPROBE-CHILD-9c41e2b7", "first_index": 101415}], "status": 200},
+      {"case": "pi-on", "host_version": "1.9.0", "event": "before_provider_request", "marker_count": 1, "first_index": 14054, "payload_chars": 18822, "status": 200, "context_files": [{"scope": "user", "sha12": "771564a97ffc", "chars": 11391, "markers": []}, {"scope": "probe_fixture", "sha12": "2e0bd1cc603b", "chars": 184, "markers": ["CTXPROBE-7f3a91c4"]}]},
+      {"case": "pi-control", "host_version": "1.9.0", "event": "before_provider_request", "marker_count": 0, "payload_chars": 6929, "status": 200, "context_file_count": 0},
+      {"case": "pi-nested", "host_version": "1.9.0", "event": "before_provider_request", "markers": [{"marker": "CTXPROBE-PARENT-9c41e2b7", "first_index": 14068}, {"marker": "CTXPROBE-CHILD-9c41e2b7", "first_index": 14351}], "context_file_scopes": ["user", "probe_fixture", "probe_fixture"], "status": 200}
+    ],
+    "cross_checks": [
+      "omp prompt chars 114469 - 102893 = 11576 ~= 184 + 11391 context-file chars",
+      "pi system prompt 16995 - 5102 = 11893 equals payload 18822 - 6929",
+      "every case has after_provider_response status 200"
+    ],
+    "findings": {
+      "omp": "fixture marker present in before_provider_request payload; absent with --no-context-files; outer-before-inner order",
+      "pi": "ordered systemPromptOptions.contextFiles (user -> cwd); marker present in payload; absent with -nc; outer-before-inner order",
+      "context_event": "carries only messages, no system prompt, on both hosts -> not sufficient alone"
+    },
+    "capability_gaps": [
+      "omp does not expose structured systemPromptOptions.contextFiles (null)",
+      "context event excludes system prompt on both hosts",
+      "not covered: profile injection, contextFiles.extra, .omp/AGENTS.md, AGENTS.override.md, subagent requests",
+      "probe reads context sources only; no latency measurement"
+    ],
+    "scope_boundary": "fixture delivery only; magpie per-ID delivery stays unknown"
+  },
+  "unknowns": [
+    "request composition not covered by the probe (subagents, profile injection, contextFiles.extra, .omp/AGENTS.md, AGENTS.override.md); full payload never persisted by design",
+    "magpie publication state",
+    "magpie per-ID snapshot/context delivery",
+    "mem:0688ae9711c4 and mem:46c99e736858 (one query did not resolve them)",
+    "omp standalone hit log besides session JSONL",
+    "pi reminder text persistence in pi session JSONL",
+    "pi astCondition/question parity",
+    "pi decision session field is pid, not session_id"
+  ],
+  "desensitized": true
+}

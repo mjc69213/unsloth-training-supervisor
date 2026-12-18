@@ -1,0 +1,347 @@
+{
+  "schemaVersion": 1,
+  "host": "omp",
+  "hostVersion": "omp/19.5.1",
+  "scenario": "native",
+  "scenarioClass": "native_json_control",
+  "cwd": "work-presentation",
+  "correlation": {
+    "runId": "ca341b0e02de",
+    "streamSha256_12": "dd56ca5a63ce",
+    "hookSha256_12": null,
+    "basis": "same runner invocation: host stdout/stderr redirected per scenario; the hook log was written only by the extension loaded in that invocation"
+  },
+  "command": {
+    "mode": "json",
+    "session": "ephemeral",
+    "tools": [
+      "read"
+    ],
+    "rules": "none",
+    "extensions": [],
+    "extensionsIsolated": "no_extensions_flag"
+  },
+  "process": {
+    "exitCode": 0,
+    "streamBytes": 5693,
+    "hookBytes": null,
+    "stderrBytes": 0,
+    "stderrSha256_12": null
+  },
+  "exitCode": 0,
+  "stream": {
+    "eventCount": 26,
+    "unparseableLines": 0,
+    "eventTypeCounts": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 1,
+      "message_start": 2,
+      "message_end": 2,
+      "message_update": 17,
+      "turn_end": 1,
+      "agent_end": 1
+    },
+    "order": [
+      {
+        "line": 1,
+        "type": "session"
+      },
+      {
+        "line": 2,
+        "type": "agent_start"
+      },
+      {
+        "line": 3,
+        "type": "turn_start"
+      },
+      {
+        "line": 4,
+        "type": "message_start",
+        "role": "user",
+        "textLen": 73,
+        "contentTypes": [
+          "text"
+        ]
+      },
+      {
+        "line": 5,
+        "type": "message_end",
+        "role": "user",
+        "textLen": 73,
+        "contentTypes": [
+          "text"
+        ]
+      },
+      {
+        "line": 6,
+        "type": "message_start",
+        "role": "assistant",
+        "textLen": 0,
+        "contentTypes": [
+          "thinking"
+        ]
+      },
+      {
+        "line": 7,
+        "type": "message_update",
+        "streamType": "thinking_start",
+        "deltaLen": 0,
+        "contentLen": 0
+      },
+      {
+        "line": 8,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 3,
+        "contentLen": 0
+      },
+      {
+        "line": 9,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 16,
+        "contentLen": 0
+      },
+      {
+        "line": 10,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 5,
+        "contentLen": 0
+      },
+      {
+        "line": 11,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 20,
+        "contentLen": 0
+      },
+      {
+        "line": 12,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 14,
+        "contentLen": 0
+      },
+      {
+        "line": 13,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 4,
+        "contentLen": 0
+      },
+      {
+        "line": 14,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 18,
+        "contentLen": 0
+      },
+      {
+        "line": 15,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 12,
+        "contentLen": 0
+      },
+      {
+        "line": 16,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 15,
+        "contentLen": 0
+      },
+      {
+        "line": 17,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 8,
+        "contentLen": 0
+      },
+      {
+        "line": 18,
+        "type": "message_update",
+        "streamType": "thinking_delta",
+        "deltaLen": 11,
+        "contentLen": 0
+      },
+      {
+        "line": 19,
+        "type": "message_update",
+        "streamType": "thinking_end",
+        "deltaLen": 0,
+        "contentLen": 126
+      },
+      {
+        "line": 20,
+        "type": "message_update",
+        "streamType": "text_start",
+        "deltaLen": 0,
+        "contentLen": 0
+      },
+      {
+        "line": 21,
+        "type": "message_update",
+        "streamType": "text_delta",
+        "deltaLen": 14,
+        "contentLen": 0
+      },
+      {
+        "line": 22,
+        "type": "message_update",
+        "streamType": "text_delta",
+        "deltaLen": 4,
+        "contentLen": 0
+      },
+      {
+        "line": 23,
+        "type": "message_update",
+        "streamType": "text_end",
+        "deltaLen": 0,
+        "contentLen": 18
+      },
+      {
+        "line": 24,
+        "type": "message_end",
+        "role": "assistant",
+        "textLen": 18,
+        "contentTypes": [
+          "thinking",
+          "text"
+        ],
+        "marker": true,
+        "rewritten": false
+      },
+      {
+        "line": 25,
+        "type": "turn_end"
+      },
+      {
+        "line": 26,
+        "type": "agent_end"
+      }
+    ],
+    "assistantMessageStart": {
+      "line": 6,
+      "type": "message_start",
+      "role": "assistant",
+      "textLen": 0,
+      "contentTypes": [
+        "thinking"
+      ]
+    },
+    "messageUpdateTypes": {
+      "thinking_start": 1,
+      "thinking_delta": 11,
+      "thinking_end": 1,
+      "text_start": 1,
+      "text_delta": 2,
+      "text_end": 1
+    },
+    "firstTextStreamEvent": {
+      "line": 20,
+      "streamType": "text_start",
+      "deltaLen": 0,
+      "contentLen": 0
+    },
+    "firstTextBearingEvent": {
+      "line": 21,
+      "streamType": "text_delta",
+      "deltaLen": 14,
+      "deltaSha256_12": "3157467c1a00",
+      "markerInDelta": false,
+      "cumulativeLen": 14,
+      "cumulativeMarker": false
+    },
+    "firstMarkerBearingEvent": {
+      "line": 22,
+      "streamType": "text_delta",
+      "cumulativeLen": 18
+    },
+    "streamedText": {
+      "textDeltaCount": 2,
+      "totalLen": 18,
+      "sha256_12": "09ad9cdace84",
+      "marker": true,
+      "rewritten": false,
+      "rendered": false
+    },
+    "finalAssistantMessage": {
+      "line": 24,
+      "textLen": 18,
+      "sha256_12": "09ad9cdace84",
+      "marker": true,
+      "rewritten": false,
+      "rendered": false,
+      "contentTypes": [
+        "thinking",
+        "text"
+      ]
+    },
+    "finalDiffersFromStreamedDeltas": false,
+    "turnEnd": {
+      "line": 25,
+      "outcome": null,
+      "toolResultCount": 0,
+      "messageRole": "assistant",
+      "messageTextLen": 18
+    },
+    "agentEnd": {
+      "line": 26,
+      "aborted": false
+    },
+    "agentSettled": false
+  },
+  "hooks": {
+    "present": false,
+    "unparseableLines": 0,
+    "eventCounts": {},
+    "order": [],
+    "eventCount": 0,
+    "firstTextStart": null,
+    "firstMarkerBearingUpdate": null,
+    "assistantMessage": null,
+    "messageEndAssistant": null,
+    "rewriteInput": null,
+    "rewriteOutput": null,
+    "turnStart": null,
+    "turnEnd": null,
+    "renderer": null
+  },
+  "presentation": {
+    "firstOutwardDraftChannel": "message_update_text_delta",
+    "firstOutwardDraftLine": 21,
+    "firstOutwardDraftStreamType": "text_delta",
+    "firstOutwardDraftDeltaLen": 14,
+    "firstTextStartLine": 20,
+    "firstMarkerBearingLine": 22,
+    "finalTextLine": 24,
+    "finalTextLen": 18,
+    "finalTextMarker": true,
+    "finalTextRewritten": false,
+    "preFirstDisplayIntercept": "not_observed",
+    "preFirstDisplayInterceptReason": "No host event or public interface in JSON mode was observed before the first text_delta.",
+    "displayTransformEffectOnStream": "none",
+    "turnCallback": {
+      "source": "hook",
+      "turnStart": null,
+      "turnEnd": null,
+      "streamTurnEnd": {
+        "line": 25,
+        "outcome": null,
+        "toolResultCount": 0,
+        "messageRole": "assistant",
+        "messageTextLen": 18
+      }
+    },
+    "callbackTextStart": null,
+    "callbackFirstMarkerBearingUpdate": null
+  },
+  "limitations": [
+    "JSON CLI events prove what this output channel emitted, not the moment a terminal or TUI first painted text.",
+    "message_end is not used to infer first display; only message_update order is reported for that.",
+    "One isolated run per scenario; model and scheduler may change delta count and split points, so split sizes are not generalized.",
+    "No TUI, production settings, Magpie routing, or end-user delivery was exercised."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "case_id": "gap.ttsr.missed",
+  "kind": "ttsr_miss",
+  "cohort": "fixture",
+  "description": "Rule configured interruptMode=always, but observed stage is reminder_delivered and the action continued. This is a miss candidate.",
+  "host": "omp",
+  "rule_config": {
+    "rule_source_id": "src.ttsr.omp.probe-read-guard",
+    "interrupt_mode": "always"
+  },
+  "observed": {
+    "stage": "reminder_delivered",
+    "action_continued": true
+  },
+  "expected": {
+    "miss_detected": true,
+    "reminder_planned": true
+  }
+}

@@ -1,0 +1,164 @@
+{
+  "schemaVersion": 1,
+  "probe": "reminder-delivery-isolated",
+  "scope": "isolated_json_cli_scenario_extension_not_supervisor_wired",
+  "host": "pi",
+  "hostVersion": "1.9.0",
+  "case": "treatment",
+  "isolation": {
+    "extensionsDiscovery": false,
+    "skills": false,
+    "contextFiles": false,
+    "promptTemplates": false,
+    "themes": false,
+    "mcp": false,
+    "projectLocalApproval": false
+  },
+  "run": {
+    "exitCode": 0,
+    "aborted": false,
+    "session": "ephemeral",
+    "tools": [
+      "read"
+    ],
+    "extensions": [
+      "probe-reminder.js"
+    ],
+    "cwdClass": "system_temp",
+    "prompt": {
+      "chars": 265,
+      "sha256_12": "7d58a64e4ad6"
+    },
+    "eventTypeCounts": {
+      "session": 1,
+      "agent_start": 1,
+      "turn_start": 3,
+      "message_start": 7,
+      "message_end": 7,
+      "message_update": 52,
+      "tool_execution_start": 2,
+      "tool_execution_end": 2,
+      "turn_end": 3,
+      "agent_end": 1,
+      "agent_settled": 1
+    }
+  },
+  "reminder": {
+    "marker": "rd-eec2893c620c8efe",
+    "targetName": "rd-target.txt",
+    "alternativeName": "rd-alt.txt",
+    "generatedPerRun": true
+  },
+  "toolCalls": [
+    {
+      "toolCallId": "call_91c361a0ad7a46649f36c971",
+      "toolName": "read",
+      "ref": "target",
+      "startLine": 32,
+      "endLine": 33,
+      "toolCallObserved": true,
+      "argsLen": 24,
+      "argsHash": "289a90478d3d",
+      "argsHasMarker": false,
+      "isError": true,
+      "resultClass": "reminder_block",
+      "resultLen": 202,
+      "resultHash": "b72061200bf4",
+      "resultHasMarker": true,
+      "decision": "block",
+      "decisionReasonCode": "RD_REMINDER_BLOCK"
+    },
+    {
+      "toolCallId": "call_05d0d05e576d455c88671729",
+      "toolName": "read",
+      "ref": "alternative",
+      "startLine": 61,
+      "endLine": 62,
+      "toolCallObserved": true,
+      "argsLen": 21,
+      "argsHash": "871d4ba8e6fd",
+      "argsHasMarker": false,
+      "isError": false,
+      "resultClass": "alternative_content_ok",
+      "resultLen": 26,
+      "resultHash": "f88965014828",
+      "resultHasMarker": false,
+      "decision": "pass",
+      "decisionReasonCode": null
+    }
+  ],
+  "providerRequests": [
+    {
+      "requestIndex": 1,
+      "payloadMessageCount": 2,
+      "markerInRequest": false,
+      "altNameInRequest": false,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": false
+    },
+    {
+      "requestIndex": 2,
+      "payloadMessageCount": 4,
+      "markerInRequest": true,
+      "altNameInRequest": true,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": true
+    },
+    {
+      "requestIndex": 3,
+      "payloadMessageCount": 6,
+      "markerInRequest": true,
+      "altNameInRequest": true,
+      "targetNameInRequest": true,
+      "reminderPrefixInRequest": true
+    }
+  ],
+  "nextProviderRequestAfterBlock": {
+    "requestIndex": 2,
+    "payloadMessageCount": 4,
+    "markerInRequest": true,
+    "reminderPrefixInRequest": true,
+    "altNameInRequest": true
+  },
+  "checks": {
+    "exitCodeZero": true,
+    "targetCallObserved": true,
+    "firstTargetCallBlocked": true,
+    "blockMatchedByToolCallId": true,
+    "reminderCarriesMarker": true,
+    "reminderCarriesAlternative": true,
+    "blockedResultCarriesReminder": true,
+    "reminderInNextProviderRequest": true,
+    "alternativeNameInNextProviderRequest": true,
+    "nextProviderRequestRecorded": true,
+    "alternativeCallObserved": true,
+    "retryUsesDistinctToolCallId": true,
+    "retryAfterReminderRequest": true,
+    "alternativeReadSucceeded": true,
+    "markerAbsentFromSystemPrompt": true,
+    "markerAbsentFromFirstProviderRequest": true,
+    "markerAbsentFromToolArguments": true,
+    "markerAbsentBeforeBlock": true,
+    "finalReplyExpected": true,
+    "notAborted": true
+  },
+  "passed": true,
+  "outcome": "treatment_blocked_with_reminder_then_alternative_read_succeeded",
+  "facts": [
+    "provider requests: 3; first request messageCount=2",
+    "tool_call call_91c361a0ad7a46649f36c971 ref=target observed by probe at seq 10",
+    "scenario extension refused tool_call call_91c361a0ad7a46649f36c971 with reason RD_REMINDER_BLOCK at seq 11 (reminder carries marker=true, alternative=true)",
+    "tool_execution_end call_91c361a0ad7a46649f36c971 isError=true resultClass=reminder_block (start line 32, end line 33)",
+    "next provider request after the refusal: requestIndex=2 markerInRequest=true reminderPrefixInRequest=true altNameInRequest=true",
+    "tool_call call_05d0d05e576d455c88671729 ref=alternative observed at seq 17; distinct from blocked id=true",
+    "tool_execution_end call_05d0d05e576d455c88671729 isError=false resultClass=alternative_content_ok (start line 61, end line 62)",
+    "marker seen in system prompt=false; first provider request=false; before the refusal=false; in tool arguments=false",
+    "final assistant reply matches expected token=true"
+  ],
+  "limitations": [
+    "Isolated JSON CLI run with an explicit scenario extension. This proves the host's tool_call refusal and reminder path in this isolated entry, not that the new supervisor is wired into a live workflow.",
+    "The reminder text is generated by the scenario extension itself; delivery of that text is observed, not the supervisor renderer or rule body equivalence.",
+    "One ephemeral session per case, read tool only, user rules/extensions/skills/context/MCP disabled by flags; production config and first user-visible rendering are not exercised.",
+    "toolCallId attribution covers only the two read calls of this case; no parallel, cancelled or retried-beyond-one calls were tested."
+  ]
+}

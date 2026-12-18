@@ -1,0 +1,19 @@
+{
+  "enabled": true,
+  "guards": {
+    "file-search": false,
+    "memory-write": false,
+    "ollama-call": false,
+    "artifact-audit": false,
+    "self-audit": false
+  },
+  "ruleRoots": [
+    "<cwd>/.pi/rules"
+  ],
+  "disabledRules": [],
+  "skip": [],
+  "overrides": {},
+  "interruptMode": "always",
+  "repeatMode": "once",
+  "repeatGap": 10
+}

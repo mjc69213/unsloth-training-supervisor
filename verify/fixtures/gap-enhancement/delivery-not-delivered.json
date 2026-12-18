@@ -1,0 +1,24 @@
+{
+  "case_id": "gap.delivery.not_delivered",
+  "kind": "rule_delivery",
+  "cohort": "fixture",
+  "description": "AGENTS.md + magpie block absent from this request → rule not delivered. Deterministic reconciliation emits not_delivered WITHOUT invoking 2B.",
+  "host": "omp",
+  "request": {
+    "request_id": "req.delivery.001",
+    "interaction_id": "i.delivery.001",
+    "turn_id": "t.delivery.001",
+    "session_id": "s.delivery.001"
+  },
+  "boundary_evidence": {
+    "agents_header_present": false,
+    "magpie_block_present": false,
+    "packaging_receipt": null
+  },
+  "expected": {
+    "delivery_state": "not_delivered",
+    "reason_code": null,
+    "transport_state": "not_called",
+    "reminder_planned": true
+  }
+}

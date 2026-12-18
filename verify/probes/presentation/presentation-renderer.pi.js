@@ -1,0 +1,53 @@
+// Negative control: pi public display transform registered in JSON mode.
+// Official contract: markdown transformer for interactive rendering only.
+import { appendFileSync } from "node:fs";
+
+const LOG = process.env.PROBE_LOG;
+let seq = 0;
+let transformerCalls = 0;
+
+function write(event, extra = {}) {
+  if (!LOG) return;
+  appendFileSync(
+    LOG,
+    `${JSON.stringify({ seq: ++seq, t: Date.now(), event, ...extra })}\n`,
+  );
+}
+
+function textOf(message) {
+  if (!message) return "";
+  if (typeof message.content === "string") return message.content;
+  if (!Array.isArray(message.content)) return "";
+  return message.content
+    .filter((part) => part && part.type === "text")
+    .map((part) => (typeof part.text === "string" ? part.text : ""))
+    .join("");
+}
+
+export default function (pi) {
+  write("probe_extension_loaded");
+  pi.on("session_start", async (event, ctx) =>
+    write("session_start", {
+      reason: event?.reason,
+      mode: ctx?.mode,
+      hasUI: ctx?.hasUI,
+    }),
+  );
+  pi.registerMarkdownTransformer((markdown) => {
+    transformerCalls += 1;
+    return typeof markdown === "string"
+      ? markdown.replaceAll("PRESENT_PROBE_7C1D", "PRESENT_PROBE_RENDERED")
+      : markdown;
+  });
+  write("markdown_transformer_registered");
+  pi.on("message_end", async (event) => {
+    if (event?.message?.role !== "assistant") return;
+    const text = textOf(event.message);
+    write("assistant_message_end", {
+      textLen: text.length,
+      hasMarker: text.includes("PRESENT_PROBE_7C1D"),
+      hasRendered: text.includes("PRESENT_PROBE_RENDERED"),
+      transformerCalls,
+    });
+  });
+}

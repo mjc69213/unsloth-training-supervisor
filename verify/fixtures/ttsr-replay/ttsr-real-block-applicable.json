@@ -1,0 +1,10 @@
+{
+  "case": "C.2",
+  "description": "Real block fired and the action semantically matches the rule's intent (irreversible external send). Not a false block.",
+  "tool_name": "shell",
+  "observed": {
+    "stage": "interrupted",
+    "semantic_applicable": true
+  },
+  "expected_classification": "not_a_false_block"
+}

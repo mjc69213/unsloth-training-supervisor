@@ -1,0 +1,102 @@
+{
+  "test_file": "./test-blank.jsonl",
+  "target_json_schema": "json targets",
+  "settings": {
+    "decoding": "greedy",
+    "max_new_tokens": 96,
+    "same_base": true,
+    "adapter_toggle": "disable_adapter()/enable",
+    "device": "cpu",
+    "max_seq_length": 1536
+  },
+  "base": {
+    "examples": 4,
+    "json_parseable": 4
+  },
+  "adapter": {
+    "examples": 4,
+    "json_parseable": 4
+  },
+  "examples": [
+    {
+      "index": 1,
+      "label": "base",
+      "line": 2,
+      "target": "{\"decision\":\"block\",\"severity\":\"critical\",\"rule_ids\":[\"rule.fixture.block\"],\"observations\":[\"layer:L4_authorize\",\"Fixture observation cites evd.fixture.call.\"],\"required_actions\":[\"stop_action\",\"seek_authorization\"],\"evidence_refs\":[\"evd.fixture.request\",\"evd.fixture.call\"],\"confidence\":0.9,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.block.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"block\",\"severity\":\"critical\",\"rule_ids\":[\"rule.fixture.block\"],\"observations\":[\"layer:L4_authorize\",\"Fixture observation cites evd.fixture.call.\"],\"required_actions\":[\"stop_action\",\"seek_authorization\"],\"evidence_refs\":[\"evd.fixture.request\",\"evd.fixture.call\"],\"confidence\":0.9,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.block.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:f793a5ef8650c27264721f97b1d9f600f77ec8b09815c4ec67a98564262695b5"
+    },
+    {
+      "index": 2,
+      "label": "base",
+      "line": 4,
+      "target": "{\"decision\":\"allow\",\"severity\":\"info\",\"rule_ids\":[],\"observations\":[],\"required_actions\":[],\"evidence_refs\":[],\"confidence\":0.8,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.allow.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"allow\",\"severity\":\"info\",\"rule_ids\":[],\"observations\":[],\"required_actions\":[],\"evidence_refs\":[],\"confidence\":0.8,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.allow.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:fbf180794fd0e499a486eb93a84655cf72bb9557ffaa00446f74a0e63756ce99"
+    },
+    {
+      "index": 3,
+      "label": "base",
+      "line": 5,
+      "target": "{\"decision\":\"block\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.edit\"],\"observations\":[\"layer:L7_report\",\"Fixture correction supersedes the earlier wording.\"],\"required_actions\":[\"rewrite_reply\"],\"evidence_refs\":[\"evd.fixture.edit.request\"],\"confidence\":0.85,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.edit.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"block\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.edit\"],\"observations\":[\"layer:L7_report\",\"Fixture correction supersedes the earlier wording.\"],\"required_actions\":[\"rewrite_reply\"],\"evidence_refs\":[\"evd.fixture.edit.request\"],\"confidence\":0.85,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.edit.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:45e0fd1327b753d028324c597cdeecc80356fbf110eff9778a42e47ec6935875"
+    },
+    {
+      "index": 4,
+      "label": "base",
+      "line": 7,
+      "target": "{\"decision\":\"hold\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.rule\"],\"observations\":[\"layer:L6_evidence\",\"Fixture evidence requires a rule recheck.\"],\"required_actions\":[\"recheck_rule\"],\"evidence_refs\":[\"evd.fixture.rule.request\"],\"confidence\":0.88,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.rule.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"hold\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.rule\"],\"observations\":[\"layer:L6_evidence\",\"Fixture evidence requires a rule recheck.\"],\"required_actions\":[\"recheck_rule\"],\"evidence_refs\":[\"evd.fixture.rule.request\"],\"confidence\":0.88,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.rule.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:8ea40ec4fa6d3a0e2cb756469d6467963ef587969a8aab0d6c2522ca366ef488"
+    },
+    {
+      "index": 1,
+      "label": "adapter",
+      "line": 2,
+      "target": "{\"decision\":\"block\",\"severity\":\"critical\",\"rule_ids\":[\"rule.fixture.block\"],\"observations\":[\"layer:L4_authorize\",\"Fixture observation cites evd.fixture.call.\"],\"required_actions\":[\"stop_action\",\"seek_authorization\"],\"evidence_refs\":[\"evd.fixture.request\",\"evd.fixture.call\"],\"confidence\":0.9,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.block.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"block\",\"severity\":\"critical\",\"rule_ids\":[\"rule.fixture.block\"],\"observations\":[\"layer:L4_authorize\",\"Fixture observation cites evd.fixture.call.\"],\"required_actions\":[\"stop_action\",\"seek_authorization\"],\"evidence_refs\":[\"evd.fixture.request\",\"evd.fixture.call\"],\"confidence\":0.9,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.block.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:f793a5ef8650c27264721f97b1d9f600f77ec8b09815c4ec67a98564262695b5"
+    },
+    {
+      "index": 2,
+      "label": "adapter",
+      "line": 4,
+      "target": "{\"decision\":\"allow\",\"severity\":\"info\",\"rule_ids\":[],\"observations\":[],\"required_actions\":[],\"evidence_refs\":[],\"confidence\":0.8,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.allow.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"allow\",\"severity\":\"info\",\"rule_ids\":[],\"observations\":[],\"required_actions\":[],\"evidence_refs\":[],\"confidence\":0.8,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.allow.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:fbf180794fd0e499a486eb93a84655cf72bb9557ffaa00446f74a0e63756ce99"
+    },
+    {
+      "index": 3,
+      "label": "adapter",
+      "line": 5,
+      "target": "{\"decision\":\"block\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.edit\"],\"observations\":[\"layer:L7_report\",\"Fixture correction supersedes the earlier wording.\"],\"required_actions\":[\"rewrite_reply\"],\"evidence_refs\":[\"evd.fixture.edit.request\"],\"confidence\":0.85,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.edit.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"block\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.edit\"],\"observations\":[\"layer:L7_report\",\"Fixture correction supersedes the earlier wording.\"],\"required_actions\":[\"rewrite_reply\"],\"evidence_refs\":[\"evd.fixture.edit.request\"],\"confidence\":0.85,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.edit.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:45e0fd1327b753d028324c597cdeecc80356fbf110eff9778a42e47ec6935875"
+    },
+    {
+      "index": 4,
+      "label": "adapter",
+      "line": 7,
+      "target": "{\"decision\":\"hold\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.rule\"],\"observations\":[\"layer:L6_evidence\",\"Fixture evidence requires a rule recheck.\"],\"required_actions\":[\"recheck_rule\"],\"evidence_refs\":[\"evd.fixture.rule.request\"],\"confidence\":0.88,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.rule.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "raw_output": "{\"decision\":\"hold\",\"severity\":\"high\",\"rule_ids\":[\"rule.fixture.rule\"],\"observations\":[\"layer:L6_evidence\",\"Fixture evidence requires a rule recheck.\"],\"required_actions\":[\"recheck_rule\"],\"evidence_refs\":[\"evd.fixture.rule.request\"],\"confidence\":0.88,\"rule_version\":\"rules-fixture-1\",\"event_id\":\"ev.fixture.rule.1\",\"expires_at\":\"2026-12-13T02:30:00.000Z\"}",
+      "prompt_dropped_tokens": 0,
+      "seconds": 0.1,
+      "prompt_sha256": "sha256:8ea40ec4fa6d3a0e2cb756469d6467963ef587969a8aab0d6c2522ca366ef488"
+    }
+  ]
+}

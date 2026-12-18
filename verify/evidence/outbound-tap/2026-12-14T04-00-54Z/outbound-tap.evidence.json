@@ -1,0 +1,24 @@
+{
+  "runId": "2026-12-14T04-00-54Z",
+  "marker": "OUTBOUND-TAP-RULE-D17A11CD6948",
+  "markerSha256_12": "dc3d8f6a1ea5",
+  "agentsFileSha256_12": "6fb34ae068d1",
+  "agentsFileBytes": 189,
+  "loopbackBaseUrl": "http://127.0.0.1:58240/v1",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false
+  },
+  "results": [
+    {
+      "host": "omp",
+      "exitCode": 2,
+      "timedOut": false,
+      "receiverHits": [],
+      "stdoutTail": "",
+      "stderrTail": "Error: unknown flag: --no-mcp\nRun `omp --help` for available flags.\n"
+    }
+  ]
+}

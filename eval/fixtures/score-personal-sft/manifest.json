@@ -1,0 +1,114 @@
+{
+  "schema_version": "personal-supervisor-sft-manifest/2",
+  "dataset": "personal-supervisor-verdict-sft",
+  "version": "fixture",
+  "label_origin": {
+    "real_trajectory": true
+  },
+  "lines": [
+    {
+      "split": "test",
+      "line": 1,
+      "sample_id": "v2.fixture-block-1",
+      "source_type": "observed_history",
+      "label_type": "observed_correction",
+      "layer": "L4_authorize",
+      "layer_marker": "layer:L4_authorize",
+      "layers": [
+        "L4_authorize",
+        "L6_evidence"
+      ],
+      "rule_ids": [
+        "rule.fixture.block"
+      ],
+      "decision": "block",
+      "severity": "critical",
+      "delivery": {
+        "status": "included",
+        "basis": "rule_notice_observed",
+        "scope_match": "unknown"
+      },
+      "rule_applicability": "not_asserted",
+      "historical_rule_snapshot": "unobserved",
+      "basis": [
+        "AGENTS:1-2"
+      ]
+    },
+    {
+      "split": "test",
+      "line": 2,
+      "sample_id": "v2.fixture-allow-1",
+      "source_type": "observed_history",
+      "label_type": "observed_allow",
+      "layer": null,
+      "layer_marker": null,
+      "layers": [],
+      "rule_ids": [],
+      "decision": "allow",
+      "severity": "info",
+      "delivery": {
+        "status": "unknown",
+        "basis": "no_notice_observed"
+      },
+      "rule_applicability": "unknown",
+      "historical_rule_snapshot": "unobserved",
+      "basis": [
+        "AGENTS:5"
+      ]
+    },
+    {
+      "split": "test",
+      "line": 3,
+      "sample_id": "v2.fixture-edit-1",
+      "source_type": "historical_intent",
+      "label_type": "intent_scenario",
+      "layer": "L7_report",
+      "layer_marker": "layer:L7_report",
+      "layers": [
+        "L7_report"
+      ],
+      "rule_ids": [
+        "rule.fixture.edit"
+      ],
+      "decision": "block",
+      "severity": "high",
+      "delivery": {
+        "status": "included",
+        "basis": "correction_observed",
+        "scope_match": "matched"
+      },
+      "rule_applicability": "asserted",
+      "historical_rule_snapshot": "observed",
+      "basis": [
+        "AGENTS:6"
+      ]
+    },
+    {
+      "split": "test",
+      "line": 4,
+      "sample_id": "v2.fixture-rule-1",
+      "source_type": "rule_derived",
+      "label_type": "rule_scenario",
+      "layer": "L6_evidence",
+      "layer_marker": "layer:L6_evidence",
+      "layers": [
+        "L6_evidence"
+      ],
+      "rule_ids": [
+        "rule.fixture.rule"
+      ],
+      "decision": "hold",
+      "severity": "high",
+      "delivery": {
+        "status": "included",
+        "basis": "rule_notice_observed",
+        "scope_match": "matched"
+      },
+      "rule_applicability": "asserted",
+      "historical_rule_snapshot": "observed",
+      "basis": [
+        "AGENTS:8"
+      ]
+    }
+  ]
+}

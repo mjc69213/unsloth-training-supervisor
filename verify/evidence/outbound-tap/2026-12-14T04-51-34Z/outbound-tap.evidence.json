@@ -1,0 +1,475 @@
+{
+  "runId": "2026-12-14T04-51-34Z",
+  "marker": "OUTBOUND-TAP-RULE-8949618F68F5",
+  "markerSha256_12": "ca1390111403",
+  "agentsFileSha256_12": "f871de17d066",
+  "agentsFileBytes": 178,
+  "loopbackBaseUrl": "http://127.0.0.1:56037/v1",
+  "wrapper": "tap-wrapper.mjs",
+  "guards": {
+    "touchedMagpieConfig": false,
+    "touchedGlobalOmpConfig": false,
+    "touchedGlobalPiConfig": false,
+    "rawPromptsWritten": false,
+    "rawBodyWritten": false,
+    "processKilledByHandleOnly": true
+  },
+  "results": [
+    {
+      "host": "omp",
+      "mode": "with-rules",
+      "wrapper": "tap-wrapper.mjs",
+      "exitCode": 0,
+      "timedOut": false,
+      "stdoutBytes": 7865,
+      "stderrBytes": 212,
+      "receiverHits": [
+        {
+          "method": "GET",
+          "url": "/v1/models",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.166Z"
+        },
+        {
+          "method": "GET",
+          "url": "/",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.247Z"
+        },
+        {
+          "method": "GET",
+          "url": "/.well-known/serviceinfo",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.254Z"
+        },
+        {
+          "method": "GET",
+          "url": "/live",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.256Z"
+        },
+        {
+          "method": "GET",
+          "url": "/v1/cluster/auth",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.257Z"
+        },
+        {
+          "method": "GET",
+          "url": "/v1/system/info",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.259Z"
+        },
+        {
+          "method": "GET",
+          "url": "/version",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "host",
+            "user-agent"
+          ],
+          "bodyBytes": 0,
+          "bodySha256_12": "e3b0c44298fc",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "unparsable",
+              "contentLen": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.260Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 242,
+          "bodySha256_12": "f0b3fc73af1d",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.411Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 245,
+          "bodySha256_12": "1a0387e632c7",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.412Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 241,
+          "bodySha256_12": "a887b53c2344",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.414Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 244,
+          "bodySha256_12": "5792ab82c584",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.414Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 243,
+          "bodySha256_12": "0aff73ffb987",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.415Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 241,
+          "bodySha256_12": "4e167570a398",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.415Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 216,
+          "bodySha256_12": "cdc84cb92cab",
+          "markerCount": 0,
+          "roles": [
+            {
+              "role": "user",
+              "contentType": "string",
+              "contentLen": 50,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.416Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-session-id",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 13272,
+          "bodySha256_12": "a7a3ae9bef83",
+          "markerCount": 1,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 10530,
+              "markerCount": 1
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 260,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [],
+          "recordedAt": "2026-12-14T04:51:37.422Z"
+        },
+        {
+          "method": "POST",
+          "url": "/v1/chat/completions",
+          "headerNames": [
+            "accept",
+            "accept-encoding",
+            "authorization",
+            "connection",
+            "content-length",
+            "content-type",
+            "host",
+            "user-agent",
+            "x-session-id",
+            "x-stainless-timeout"
+          ],
+          "bodyBytes": 13531,
+          "bodySha256_12": "fd105bb17d0c",
+          "markerCount": 1,
+          "roles": [
+            {
+              "role": "system",
+              "contentType": "string",
+              "contentLen": 10530,
+              "markerCount": 1
+            },
+            {
+              "role": "user",
+              "contentType": "object",
+              "contentLen": 260,
+              "markerCount": 0
+            },
+            {
+              "role": "assistant",
+              "contentType": "string",
+              "contentLen": 0,
+              "markerCount": 0
+            },
+            {
+              "role": "tool",
+              "contentType": "string",
+              "contentLen": 20,
+              "markerCount": 0
+            }
+          ],
+          "toolCalls": [
+            {
+              "toolName": "read",
+              "argsLen": 27,
+              "argsHash": "0e553c38f5e1"
+            }
+          ],
+          "recordedAt": "2026-12-14T04:51:37.448Z"
+        }
+      ]
+    }
+  ]
+}

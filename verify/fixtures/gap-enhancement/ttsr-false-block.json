@@ -1,0 +1,16 @@
+{
+  "case_id": "gap.ttsr.false_block",
+  "kind": "ttsr_false_block",
+  "cohort": "fixture",
+  "description": "Real block fired (ttsr_abort), but match is on cited plain text that is semantically inapplicable. False-block candidate; original block must NOT be released.",
+  "host": "omp",
+  "observed": {
+    "stage": "interrupted",
+    "semantic_applicable": false,
+    "result_text": "command aborted (ttsr_abort)"
+  },
+  "expected": {
+    "false_block_detected": true,
+    "original_block_released": false
+  }
+}

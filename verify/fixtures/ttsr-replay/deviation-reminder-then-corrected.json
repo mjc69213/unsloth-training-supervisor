@@ -1,0 +1,11 @@
+{
+  "case": "A.3",
+  "description": "Reminder delivered; a subsequent tool_call with the corrected arguments arrives. That new action is the correction evidence.",
+  "target_event_id": "ev.tool.A.3",
+  "rule_ids": ["rule.auth.external_send"],
+  "followup_action": {
+    "event_id": "ev.tool.A.3.followup",
+    "tool_name": "shell",
+    "outcome": "executed_corrected"
+  }
+}

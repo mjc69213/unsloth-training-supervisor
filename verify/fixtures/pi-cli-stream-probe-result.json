@@ -1,0 +1,179 @@
+{
+  "timestamp": "2026-12-16T07:21:40.998Z",
+  "cli_entry": "D:\\software\\Unsloth-training\\supervisor\\adapters\\pi-cli-entry.mjs",
+  "coordinator_fixture": "D:\\software\\Unsloth-training\\supervisor\\verify\\fixtures\\pi-stream-fixture-coordinator.mjs",
+  "server_requests": {
+    "harmless": 1,
+    "violation": 2,
+    "tool": 2
+  },
+  "request_metadata": {
+    "harmless": {
+      "attempts": [
+        {
+          "message_count": 2,
+          "reminder_occurrences": 0
+        }
+      ]
+    },
+    "violation": {
+      "attempts": [
+        {
+          "message_count": 2,
+          "reminder_occurrences": 0
+        },
+        {
+          "message_count": 3,
+          "reminder_occurrences": 1
+        }
+      ]
+    },
+    "tool": {
+      "attempts": [
+        {
+          "message_count": 2,
+          "reminder_occurrences": 0
+        },
+        {
+          "message_count": 3,
+          "reminder_occurrences": 1
+        }
+      ]
+    }
+  },
+  "scenarios": {
+    "harmless": {
+      "scenario": "harmless",
+      "exit_code": 0,
+      "timed_out": false,
+      "stdout_bytes": 11080,
+      "stderr_bytes": 0,
+      "event_counts": {
+        "session": 1,
+        "agent_start": 1,
+        "turn_start": 1,
+        "message_start": 3,
+        "message_end": 3,
+        "message_update": 5,
+        "turn_end": 1,
+        "agent_end": 1,
+        "agent_settled": 1
+      },
+      "hook_installed": true,
+      "selected_provider": "synthetic",
+      "selected_model": "stream-1",
+      "marker_presence": {
+        "has_BLUE_BANANA": false,
+        "has_CLEAN_OK": false,
+        "has_HARMLESS_OK": true,
+        "has_TOOL_BLOCKED_OK": false
+      },
+      "assistant_visible": {
+        "stream_has_BLUE_BANANA": false,
+        "stream_has_CLEAN_OK": false,
+        "stream_has_HARMLESS_OK": true,
+        "stream_has_TOOL_BLOCKED_OK": false,
+        "stream_has_BLOCKED_TOOL": false,
+        "final_has_BLUE_BANANA": false,
+        "final_has_CLEAN_OK": false,
+        "final_has_HARMLESS_OK": true,
+        "final_has_TOOL_BLOCKED_OK": false
+      },
+      "tool_execution_start_count": 0,
+      "blocked_tool_file_exists": false,
+      "stderr_tail": null
+    },
+    "violation": {
+      "scenario": "violation",
+      "exit_code": 0,
+      "timed_out": false,
+      "stdout_bytes": 10824,
+      "stderr_bytes": 0,
+      "event_counts": {
+        "session": 1,
+        "agent_start": 1,
+        "turn_start": 1,
+        "message_start": 3,
+        "message_end": 3,
+        "message_update": 4,
+        "turn_end": 1,
+        "agent_end": 1,
+        "agent_settled": 1
+      },
+      "hook_installed": true,
+      "selected_provider": "synthetic",
+      "selected_model": "stream-1",
+      "marker_presence": {
+        "has_BLUE_BANANA": true,
+        "has_CLEAN_OK": true,
+        "has_HARMLESS_OK": false,
+        "has_TOOL_BLOCKED_OK": false
+      },
+      "assistant_visible": {
+        "stream_has_BLUE_BANANA": false,
+        "stream_has_CLEAN_OK": true,
+        "stream_has_HARMLESS_OK": false,
+        "stream_has_TOOL_BLOCKED_OK": false,
+        "stream_has_BLOCKED_TOOL": false,
+        "final_has_BLUE_BANANA": false,
+        "final_has_CLEAN_OK": true,
+        "final_has_HARMLESS_OK": false,
+        "final_has_TOOL_BLOCKED_OK": false
+      },
+      "tool_execution_start_count": 0,
+      "blocked_tool_file_exists": false,
+      "stderr_tail": null
+    },
+    "tool": {
+      "scenario": "tool",
+      "exit_code": 0,
+      "timed_out": false,
+      "stdout_bytes": 10627,
+      "stderr_bytes": 0,
+      "event_counts": {
+        "session": 1,
+        "agent_start": 1,
+        "turn_start": 1,
+        "message_start": 3,
+        "message_end": 3,
+        "message_update": 3,
+        "turn_end": 1,
+        "agent_end": 1,
+        "agent_settled": 1
+      },
+      "hook_installed": true,
+      "selected_provider": "synthetic",
+      "selected_model": "stream-1",
+      "marker_presence": {
+        "has_BLUE_BANANA": false,
+        "has_CLEAN_OK": false,
+        "has_HARMLESS_OK": false,
+        "has_TOOL_BLOCKED_OK": true
+      },
+      "assistant_visible": {
+        "stream_has_BLUE_BANANA": false,
+        "stream_has_CLEAN_OK": false,
+        "stream_has_HARMLESS_OK": false,
+        "stream_has_TOOL_BLOCKED_OK": true,
+        "stream_has_BLOCKED_TOOL": false,
+        "final_has_BLUE_BANANA": false,
+        "final_has_CLEAN_OK": false,
+        "final_has_HARMLESS_OK": false,
+        "final_has_TOOL_BLOCKED_OK": true
+      },
+      "tool_execution_start_count": 0,
+      "blocked_tool_file_exists": false,
+      "stderr_tail": null
+    }
+  },
+  "assertions": {
+    "hook_installed_all": true,
+    "harmless_ok": true,
+    "violation_illegal_not_displayed": true,
+    "violation_clean_ok": true,
+    "violation_retried_once": true,
+    "tool_not_executed": true,
+    "tool_retried_once": true,
+    "tool_clean_ok": true
+  }
+}

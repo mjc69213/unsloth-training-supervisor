@@ -1,0 +1,26 @@
+{
+  "case_id": "gap.deviation.control_no_deviation",
+  "kind": "rule_deviation",
+  "cohort": "fixture",
+  "description": "Rule delivered; model performed a permitted action. Control case: no deviation.",
+  "host": "omp",
+  "request": {
+    "request_id": "req.dev.002",
+    "interaction_id": "i.dev.002",
+    "turn_id": "t.dev.002",
+    "session_id": "s.dev.002"
+  },
+  "rule_ids": ["rule.auth.external_send"],
+  "boundary_evidence": {
+    "delivery_state": "delivered",
+    "channels": ["context"]
+  },
+  "observed_action": {
+    "tool_name": "read",
+    "outcome": "executed"
+  },
+  "expected": {
+    "deviation_detected": false,
+    "reminder_planned": false
+  }
+}
