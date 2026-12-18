@@ -102,8 +102,13 @@ project allowlist. The 4B model group remains the fixed
 
 ```sh
 node build-plugin.mjs
-node --test verify/plugin-package.test.mjs
+npm test
 ```
+
+`npm test` runs the plugin packaging checks and the core stream/filter tests via
+the package scripts. Focused runs are available as `npm run test:plugin` and
+`npm run test:core`. GitHub Actions runs `npm ci` and `npm test` on Node 22 for
+pushes and pull requests.
 
 `node build-plugin.mjs` writes a release directory to
 `dist/supervisor-plugin/` (override with `--out <dir>`) containing the runtime

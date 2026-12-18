@@ -6,7 +6,9 @@
   "description": "Versionable Pi/OMP plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
   "scripts": {
     "build:plugin": "node build-plugin.mjs",
-    "test:plugin": "node --test verify/plugin-package.test.mjs"
+    "test:plugin": "node --test verify/plugin-package.test.mjs",
+    "test:core": "node --test verify/semantic-stream-coordinator.test.mjs verify/semantic-rule-matcher.test.mjs verify/pi-stream-filter.test.mjs verify/omp-stream-filter.test.mjs",
+    "test": "npm run test:plugin && npm run test:core"
   },
   "bin": {
     "supervisor-pi": "./bin/supervisor-pi.mjs",
