@@ -31,6 +31,7 @@ import {
   createPiStreamFilter,
 } from "./pi-stream-filter.mjs";
 import { validateHostPackage } from "./host-runtime-contract.mjs";
+import { createHostRuntimeGate } from "./host-runtime-state.mjs";
 
 export { ENFORCE_MODE, ENFORCE_RECEIPT_STRING_MAX };
 
@@ -233,6 +234,7 @@ export async function createPiProductionEnforceHook({
   rulesModule = null,
   trustedExtensionPath = undefined,
   trustedRulePath = undefined,
+  gate = null,
 } = {}) {
   const enabled = isPiEnforceProjectAllowed(cwd, env);
   let extension = { ok: false, reason: "compatibility_extension_missing" };
@@ -308,6 +310,7 @@ export async function createPiProductionEnforceHook({
         maxRetries: 1,
         trustedReminder: PI_TRUSTED_REMINDER_DEFAULT,
         ...(fallback ? { fallback } : {}),
+        ...(gate ? { gate } : {}),
       }),
     extraMeta: {
       compatibility_extension_present: extension.ok,
@@ -327,6 +330,7 @@ export async function createPiProductionEnforceHook({
     gatewayFactory,
     budgetMs,
     ttsrRulesLoader: threeSourceTtsrLoader,
+    ...(gate ? { gate } : {}),
   });
   return hook;
 }
@@ -340,26 +344,43 @@ export async function instrumentPiEnforceSession({
   markRuntimeStreamFunction = null,
   env = process.env,
 } = {}) {
+  let required = false;
+  let hook = null;
   try {
     const agent = session?.agent;
     if (!agent || typeof agent.streamFunction !== "function") {
-      return { installed: false, reason: "agent_stream_unavailable" };
+      return { installed: false, required, reason: "agent_stream_unavailable" };
     }
     if (wrappedAgents.has(agent)) {
-      return { installed: false, reason: "already_wrapped" };
+      return { installed: false, required, reason: "already_wrapped" };
     }
     const cwd = typeof options?.cwd === "string" && options.cwd
       ? options.cwd : process.cwd();
     if (!isPiEnforceProjectAllowed(cwd, env)) {
-      return { installed: false, enabled: false, reason: "project_not_enabled" };
+      return { installed: false, required: false, enabled: false, reason: "project_not_enabled" };
     }
-    const hook = await createPiProductionEnforceHook({
+    required = true;
+    const gate = createHostRuntimeGate({
+      host: "pi",
+      env,
+      root: piRoot,
+      packageRoot: piRoot,
+      now: Date.now,
+      defaultLogPath: DEFAULT_PI_ENFORCE_LOG_PATH,
+      cwd,
+      projectId: normalizeProjectPath(cwd)
+        ? sha256Hex(normalizeProjectPath(cwd)).slice(0, 16)
+        : "unavailable",
+    });
+    hook = await createPiProductionEnforceHook({
       cwd,
       env,
       extensionsResult,
+      gate,
     });
     if (!hook.meta.enabled) {
-      return { installed: false, enabled: false, reason: "project_not_enabled" };
+      try { hook.close?.(); } catch { /* ignore */ }
+      return { installed: false, required: false, enabled: false, reason: "project_not_enabled" };
     }
     let marker = markRuntimeStreamFunction;
     if (typeof marker !== "function") {
@@ -371,8 +392,10 @@ export async function instrumentPiEnforceSession({
     }
     if (typeof marker !== "function") {
       hook.failOpen("runtime_marker_unavailable");
+      try { hook.close?.(); } catch { /* ignore */ }
       return {
         installed: false,
+        required: true,
         enabled: true,
         reason: "runtime_marker_unavailable",
         meta: hook.meta,
@@ -395,13 +418,16 @@ export async function instrumentPiEnforceSession({
     wrappedAgents.add(agent);
     return {
       installed: true,
+      required: true,
       enabled: true,
       meta: hook.meta,
       hook,
     };
   } catch (error) {
+    try { hook?.close?.(); } catch { /* ignore */ }
     return {
       installed: false,
+      required,
       reason: "enforce_hook_failed",
       error_code: safeErrorCode(error),
     };

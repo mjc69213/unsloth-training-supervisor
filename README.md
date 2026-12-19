@@ -84,11 +84,16 @@ SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE=1
 SUPERVISOR_PI_ENFORCE_PROJECTS=D:/path/to/project
 SUPERVISOR_PI_PACKAGE_ROOT=C:/path/to/pi-coding-agent-1.9.0
 SUPERVISOR_PI_ENFORCE_LOG_PATH=D:/path/to/pi-production-enforce.jsonl
+SUPERVISOR_PI_ENFORCE_STATE_PATH=D:/path/to/pi-production-enforce.state.json
 
 # OMP
 SUPERVISOR_OMP_ENFORCE_PROJECTS=D:/path/to/project
 SUPERVISOR_OMP_PACKAGE_ROOT=D:/path/to/pi-coding-agent-19.7.0
 SUPERVISOR_OMP_ENFORCE_LOG_PATH=D:/path/to/omp-production-enforce.jsonl
+SUPERVISOR_OMP_ENFORCE_STATE_PATH=D:/path/to/omp-production-enforce.state.json
+
+# Host runtime gate / rollback
+SUPERVISOR_HOST_ROLLBACK=1
 ```
 
 可选的观察者配置（沿用源码观察器已使用的同名环境变量）：

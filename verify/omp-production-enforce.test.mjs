@@ -12,6 +12,7 @@ import {
   loadOmpStreamHook,
 } from "../adapters/omp-production-enforce.mjs";
 import { createOmpVerifyNativeWrite } from "../adapters/omp-19.7.0-native-write.mjs";
+import { OMP_ENFORCE_STATE_ENV } from "../adapters/host-runtime-state.mjs";
 import {
   BOM_TRUSTED_REMINDER,
   PILOT_ENV,
@@ -455,6 +456,49 @@ test("loadOmpStreamHook metadata and close fail open without model calls", async
   });
   assert.equal(out, native);
   assert.equal(gateway.calls.length, 0);
+});
+
+test("OMP stream hook confirms handshake and first closed-loop decision", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-omp-gate-"));
+  const logPath = join(dir, "enforce.jsonl");
+  const statePath = join(dir, "omp-runtime.state.json");
+  try {
+    const gateway = makeGateway();
+    const hook = await loadOmpStreamHook({
+      cwd: CWD,
+      agentDir: "C:/Users/mjc69/.omp/agent",
+      env: {
+        [ENFORCE_PROJECTS_ENV]: CWD,
+        [ENFORCE_LOG_ENV]: logPath,
+        [OMP_ENFORCE_STATE_ENV]: statePath,
+      },
+      gatewayFactory: gateway.factory,
+    });
+    try {
+      const upstream = () => eventStream(textEvents("safe-original"));
+      const out = await consume(hook.wrap({
+        model: MODEL,
+        context: { messages: [{ role: "user", content: "hi" }], promptId: "p1" },
+        options: {},
+        upstreamFactory: upstream,
+        resolvedTtsrRules: [resolvedApprovedRule()],
+        resolvedTtsrRulesStatus: "provided",
+      }));
+      assert.equal(JSON.stringify(out.result).includes("safe-original"), true);
+      assert.equal(hook.meta.enabled, true);
+      const state = JSON.parse(readFileSync(statePath, "utf8"));
+      assert.equal(state.last_known_good.version, "19.7.0");
+      const records = readFileSync(logPath, "utf8").trim().split(/\r?\n/u)
+        .filter(Boolean).map((line) => JSON.parse(line));
+      assert.equal(records.some((record) =>
+        record.status === "handshake_confirmed" &&
+        record.hook_loaded === true && record.wrap_called === true), true);
+    } finally {
+      hook.close?.();
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("opt-in enforcement logs safe hashed receipts with minimum acceptance fields", async () => {

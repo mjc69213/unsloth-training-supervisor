@@ -1,18 +1,40 @@
 // Version-locked project-local Pi CLI launcher for Pi 1.9.0.
 // Loads installed unbundled CLI + in-memory loader hook; never writes installed files.
 import { register } from "node:module";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import path from "node:path";
-import { validateHostPackage } from "./host-runtime-contract.mjs";
+import {
+  HOST_ROLLBACK_FROM_VERSION_ENV,
+  HOST_ROLLBACK_REASON_ENV,
+  HOST_ROLLBACK_USED_ENV,
+  resolveHostRuntimeSelection,
+} from "./host-runtime-state.mjs";
 
-const validation = validateHostPackage("pi");
-if (!validation.ok) {
+const selection = resolveHostRuntimeSelection({
+  host: "pi",
+  env: process.env,
+  now: Date.now(),
+  defaultLogPath: fileURLToPath(
+    new URL("../logs/pi-production-enforce.jsonl", import.meta.url),
+  ),
+  cwd: process.cwd(),
+});
+if (!selection.ok) {
   throw new Error(
-    `Pi CLI entry capability check failed: ${validation.reason} (found ${validation.version ?? "unavailable"})`,
+    `Pi CLI entry capability check failed: ${selection.reason} (found ${selection.validation?.version ?? "unavailable"})`,
   );
 }
-const PI_ROOT = validation.packageRoot;
+const PI_ROOT = selection.packageRoot;
+if (selection.selectedViaRollback) {
+  process.env[HOST_ROLLBACK_USED_ENV] = "1";
+  process.env[HOST_ROLLBACK_FROM_VERSION_ENV] = selection.rollbackFromVersion ?? "unavailable";
+  process.env[HOST_ROLLBACK_REASON_ENV] = selection.rollbackReason ?? "candidate_invalid";
+} else {
+  delete process.env[HOST_ROLLBACK_USED_ENV];
+  delete process.env[HOST_ROLLBACK_FROM_VERSION_ENV];
+  delete process.env[HOST_ROLLBACK_REASON_ENV];
+}
 const loaderUrl = new URL("./pi-cli-loader.mjs", import.meta.url).href;
 const hookUrl = new URL("./pi-cli-hook.mjs", import.meta.url).href;
 register(loaderUrl, import.meta.url, { data: { piRoot: PI_ROOT, hookUrl } });
-await import(pathToFileURL(path.join(PI_ROOT, validation.layout.files.cli)).href);
+await import(pathToFileURL(path.join(PI_ROOT, selection.validation.layout.files.cli)).href);

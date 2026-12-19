@@ -18,6 +18,8 @@ import {
   resolvePiRuntimeMarker,
 } from "../adapters/pi-production-enforce.mjs";
 import { initialize, load as loadEnforceSdk } from "../adapters/pi-cli-enforce-loader.mjs";
+import { createHostRuntimeGate } from "../adapters/host-runtime-state.mjs";
+import { resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
 import {
   THREE_SOURCE_ENFORCE_ENV,
   THREE_SOURCE_MEMORY_MODE_ENV,
@@ -488,6 +490,57 @@ test("Pi enforcement reattaches trusted runtime metadata and leaves default-off 
     assert.equal(noMarkerAgent.streamFunction, originalOff);
     const log = readLog(fixture.logPath);
     assert.equal(log.some((record) => record.reason === "runtime_marker_unavailable"), true);
+  });
+});
+
+test("Pi production hook confirms handshake and first closed-loop decision", async () => {
+  await withConfigFixture({}, async (fixture) => {
+    const statePath = join(fixture.root, "pi-runtime.state.json");
+    const gate = createHostRuntimeGate({
+      host: "pi",
+      env: {},
+      packageRoot: resolveHostPackageRoot("pi"),
+      statePath,
+      logPath: fixture.logPath,
+      cwd: fixture.root,
+      now: Date.now,
+    });
+    const gateway = makeGateway();
+    const hook = await createPiProductionEnforceHook({
+      cwd: fixture.root,
+      env: {
+        [PI_ENFORCE_PROJECTS_ENV]: fixture.root,
+        [PI_ENFORCE_LOG_ENV]: fixture.logPath,
+      },
+      gatewayFactory: gateway.factory,
+      logPath: fixture.logPath,
+      extensionsResult: {
+        extensions: [{ path: INSTALLED_EXTENSION, resolvedPath: INSTALLED_EXTENSION }],
+      },
+      gate,
+    });
+    try {
+      const upstream = () => eventStream(textEvents("safe-original"));
+      const out = await consume(hook.wrap({
+        model: MODEL,
+        context: { messages: [{ role: "user", content: "hi" }] },
+        options: {},
+        upstreamFactory: upstream,
+      }));
+      assert.equal(JSON.stringify(out.result).includes("safe-original"), true);
+      assert.equal(gate.hookLoaded, true);
+      assert.equal(gate.wrapCalled, true);
+      assert.equal(gate.handshakeStatus, "confirmed");
+      const state = JSON.parse(readFileSync(statePath, "utf8"));
+      assert.equal(state.last_known_good.version, "1.9.0");
+      assert.equal(state.last_known_good.package_root_sha256.length, 64);
+      const records = readLog(fixture.logPath);
+      assert.equal(records.some((record) =>
+        record.status === "handshake_confirmed" &&
+        record.hook_loaded === true && record.wrap_called === true), true);
+    } finally {
+      hook.close?.();
+    }
   });
 });
 

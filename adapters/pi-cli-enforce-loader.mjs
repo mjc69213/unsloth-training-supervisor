@@ -45,7 +45,10 @@ export async function load(url, context, nextLoad) {
     `import { instrumentPiEnforceSession as __supervisorInstrumentPiEnforceSession } from ${JSON.stringify(config.hookUrl)};`,
     source.replace(marker, [
       marker,
-      `    await __supervisorInstrumentPiEnforceSession({ session, modelRuntime, options, extensionsResult, piRoot: ${JSON.stringify(config.piRoot)} });`,
+      `    const __supervisorPiEnforceResult = await __supervisorInstrumentPiEnforceSession({ session, modelRuntime, options, extensionsResult, piRoot: ${JSON.stringify(config.piRoot)} });`,
+      `    if (__supervisorPiEnforceResult?.required && !__supervisorPiEnforceResult?.installed) {`,
+      `      throw new Error(\`supervisor_pi_hook_handshake_failed:\${__supervisorPiEnforceResult?.reason ?? "unknown"}\`);`,
+      `    }`,
     ].join("\n")),
   ].join("\n");
   return { ...result, source: injection };

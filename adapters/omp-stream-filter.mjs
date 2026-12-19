@@ -187,6 +187,7 @@ export function createOmpStreamFilter({
   maxRetries = 1,
   trustedReminder = OMP_TRUSTED_REMINDER_DEFAULT,
   fallback = null,
+  gate = null,
 } = {}) {
   if (typeof createStreamFilter !== "function") {
     throw new Error("OMP stream filter requires an injected createStreamFilter");
@@ -199,6 +200,7 @@ export function createOmpStreamFilter({
     maxRetries,
     trustedReminder,
     fallback,
+    ...(gate ? { gate } : {}),
   });
   if (typeof filter !== "function") {
     throw new Error("shared createStreamFilter did not return a stream function");

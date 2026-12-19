@@ -20,7 +20,8 @@
       "runtimeContract": "./adapters/host-runtime-contract.mjs",
       "packageRootEnv": "SUPERVISOR_PI_PACKAGE_ROOT",
       "projectAllowlistEnv": "SUPERVISOR_PI_ENFORCE_PROJECTS",
-      "logEnv": "SUPERVISOR_PI_ENFORCE_LOG_PATH"
+      "logEnv": "SUPERVISOR_PI_ENFORCE_LOG_PATH",
+      "statePathEnv": "SUPERVISOR_PI_ENFORCE_STATE_PATH"
     },
     "omp": {
       "extension": "./plugin/omp.mjs",
@@ -31,7 +32,8 @@
       "streamHookEnv": "SUPERVISOR_OMP_STREAM_HOOK",
       "packageRootEnv": "SUPERVISOR_OMP_PACKAGE_ROOT",
       "projectAllowlistEnv": "SUPERVISOR_OMP_ENFORCE_PROJECTS",
-      "logEnv": "SUPERVISOR_OMP_ENFORCE_LOG_PATH"
+      "logEnv": "SUPERVISOR_OMP_ENFORCE_LOG_PATH",
+      "statePathEnv": "SUPERVISOR_OMP_ENFORCE_STATE_PATH"
     }
   },
   "capabilities": {
@@ -68,6 +70,14 @@
       "SUPERVISOR_SHADOW_LOG",
       "SUPERVISOR_SHADOW_HOST_VERSION",
       "SUPERVISOR_OUTPUT_REVIEW_DISABLED"
-    ]
+    ],
+    "hostRuntimeState": [
+      "SUPERVISOR_PI_ENFORCE_STATE_PATH",
+      "SUPERVISOR_OMP_ENFORCE_STATE_PATH"
+    ],
+    "hostRuntimeRollback": {
+      "name": "SUPERVISOR_HOST_ROLLBACK",
+      "disabledValue": "0"
+    }
   }
 }

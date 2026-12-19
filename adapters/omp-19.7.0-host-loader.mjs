@@ -23,6 +23,8 @@ export const DEFAULT_OMP_SDK_PATH = path.join(
   DEFAULT_OMP_PACKAGE_ROOT,
   getHostRuntimeContract("omp").defaultLayout.files.sdk,
 );
+const HOST_RUNTIME_STATE_URL = new URL("./host-runtime-state.mjs", import.meta.url).href;
+const OMP_HANDSHAKE_SDK_ANCHOR = "\tconst eventBus = options.eventBus ?? new EventBus();";
 
 let installed = false;
 
@@ -74,12 +76,25 @@ export async function installOmpHostLoader({
         build.onLoad({ filter: /[\\/]src[\\/]sdk\.ts$/ }, (args) => {
           if (!samePath(args.path, expectedSdkPath)) return undefined;
           const source = readFileSync(args.path, "utf8");
-          const injected = injectOmpVerifyNativeWrite(source);
+          let injected = injectOmpVerifyNativeWrite(source);
           if (!injected) {
             throw new Error(`OMP SDK anchor mismatch in ${args.path}`);
           }
+          const anchorAt = injected.indexOf(OMP_HANDSHAKE_SDK_ANCHOR);
+          if (anchorAt === -1 ||
+              injected.indexOf(OMP_HANDSHAKE_SDK_ANCHOR, anchorAt + OMP_HANDSHAKE_SDK_ANCHOR.length) !== -1) {
+            throw new Error(`OMP SDK handshake anchor mismatch in ${args.path}`);
+          }
+          injected = injected.replace(
+            OMP_HANDSHAKE_SDK_ANCHOR,
+            [
+              OMP_HANDSHAKE_SDK_ANCHOR,
+              "\t__supervisorAssertOmpHookHandshakeReady({ supervisorStreamHook, cwd, env: process.env });",
+            ].join("\n"),
+          );
+          const importLine = `import { assertOmpHookHandshakeReady as __supervisorAssertOmpHookHandshakeReady } from ${JSON.stringify(HOST_RUNTIME_STATE_URL)};\n`;
           return {
-            contents: injected,
+            contents: `${importLine}${injected}`,
             loader: "ts",
           };
         });
