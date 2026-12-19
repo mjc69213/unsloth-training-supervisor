@@ -503,7 +503,16 @@ test("Pi enforce loader injects after extensionsResult with loaded extension vis
       "    return { session, extensionsResult };",
       "}",
     ].join("\n");
+    mkdirSync(join(root, "dist", "core", "tools"), { recursive: true });
+    writeFileSync(join(root, "dist", "cli.js"), "export {};\n", "utf8");
+    writeFileSync(join(root, "dist", "core", "agent-session.js"), "export {};\n", "utf8");
+    writeFileSync(join(root, "dist", "core", "tools", "write.js"), "export {};\n", "utf8");
     writeFileSync(sdkPath, source, "utf8");
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "1.9.1" }),
+      "utf8",
+    );
     initialize({ piRoot: root, hookUrl: "file:///C:/tmp/pi-production-enforce.mjs" });
     const loaded = await loadEnforceSdk(pathToFileURL(sdkPath).href, {}, async () => ({ source }));
     const text = String(loaded.source);
@@ -514,6 +523,24 @@ test("Pi enforce loader injects after extensionsResult with loaded extension vis
     assert.ok(text.includes("extensionsResult"));
     assert.ok(text.includes("piRoot:"));
     assert.ok(text.includes(root.replace(/\\/gu, "\\\\")));
+
+    const unsupportedRoot = join(root, "unsupported");
+    const unsupportedSdk = join(unsupportedRoot, "dist", "core", "sdk.js");
+    mkdirSync(join(unsupportedRoot, "dist", "core", "tools"), { recursive: true });
+    writeFileSync(unsupportedSdk, "export const unrelated = true;\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "cli.js"), "export {};\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "core", "agent-session.js"), "export {};\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "core", "tools", "write.js"), "export {};\n", "utf8");
+    writeFileSync(
+      join(unsupportedRoot, "package.json"),
+      JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "1.9.1" }),
+      "utf8",
+    );
+    initialize({ piRoot: unsupportedRoot, hookUrl: "file:///C:/tmp/pi-production-enforce.mjs" });
+    await assert.rejects(
+      loadEnforceSdk(pathToFileURL(unsupportedSdk).href, {}, async () => ({ source })),
+      /capability check failed: sdk_marker_mismatch/u,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

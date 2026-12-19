@@ -7,8 +7,6 @@
 // supported config shape, and fails open on every mismatch, unsupported
 // state, or error. The normal Pi entry/extension is never modified.
 
-import { readFileSync } from "node:fs";
-import { createHash } from "node:crypto";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -32,6 +30,7 @@ import {
   PI_TRUSTED_REMINDER_DEFAULT,
   createPiStreamFilter,
 } from "./pi-stream-filter.mjs";
+import { validateHostPackage } from "./host-runtime-contract.mjs";
 
 export { ENFORCE_MODE, ENFORCE_RECEIPT_STRING_MAX };
 
@@ -42,8 +41,6 @@ export const PI_ENFORCE_MODE = ENFORCE_MODE;
 const DEFAULT_PI_ENFORCE_LOG_PATH = fileURLToPath(
   new URL("../logs/pi-production-enforce.jsonl", import.meta.url),
 );
-const DEFAULT_PI_PACKAGE_ROOT =
-  "C:/Users/mjc69/.pi/agent/install/releases/1.9.0/node_modules/@earendil-works/pi-coding-agent";
 const wrappedAgents = new WeakSet();
 
 function installedPiExtensionPath() {
@@ -87,10 +84,14 @@ export function findPiCompatibilityExtension(
 }
 
 export async function resolvePiRuntimeMarker(piRoot = null) {
-  const root = typeof piRoot === "string" && piRoot
-    ? piRoot
-    : (process.env.SUPERVISOR_PI_PACKAGE_ROOT || DEFAULT_PI_PACKAGE_ROOT);
-  const moduleUrl = pathToFileURL(join(root, "dist/core/agent-session.js")).href;
+  const validation = validateHostPackage("pi", { root: piRoot });
+  if (!validation.ok) {
+    throw new Error(`Pi host package capability check failed: ${validation.reason}`);
+  }
+  const root = validation.packageRoot;
+  const moduleUrl = pathToFileURL(
+    join(root, validation.layout.files.runtimeMarker),
+  ).href;
   const module = await import(moduleUrl);
   if (typeof module.markRuntimeStreamFunction !== "function") {
     throw new Error("Pi runtime markRuntimeStreamFunction is unavailable");
@@ -407,35 +408,19 @@ export async function instrumentPiEnforceSession({
   }
 }
 
-const PI_PINNED_WRITE_JS_SHA256 =
-  "0e9daec15a5001cafe651db391aed63a463c346d29b60e6dc91ef09477fd22f5";
-
-function piPackageRoot(piRoot = null) {
-  return typeof piRoot === "string" && piRoot
-    ? piRoot
-    : (process.env.SUPERVISOR_PI_PACKAGE_ROOT || DEFAULT_PI_PACKAGE_ROOT);
-}
-
 function verifyPinnedPiWriteDefinition(piRoot = null) {
-  try {
-    const root = piPackageRoot(piRoot);
-    const packageMeta = JSON.parse(
-      readFileSync(join(root, "package.json"), "utf8"),
-    );
-    if (packageMeta?.version !== "1.9.0") {
-      return { ok: false, reason: "pi_package_version_mismatch" };
-    }
-    const writeSource = readFileSync(
-      join(root, "dist/core/tools/write.js"),
-    );
-    const hash = createHash("sha256").update(writeSource).digest("hex");
-    if (hash !== PI_PINNED_WRITE_JS_SHA256) {
-      return { ok: false, reason: "pi_write_definition_hash_mismatch" };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, reason: "pi_write_definition_unavailable" };
+  const validation = validateHostPackage("pi", {
+    root: piRoot,
+    verifyWriteDefinition: true,
+  });
+  if (validation.ok) return { ok: true };
+  if (validation.reason === "version_format_invalid") {
+    return { ok: false, reason: "pi_package_version_mismatch" };
   }
+  if (validation.reason === "write_definition_hash_mismatch") {
+    return { ok: false, reason: "pi_write_definition_hash_mismatch" };
+  }
+  return { ok: false, reason: "pi_write_definition_unavailable" };
 }
 
 export function createPiNativeWriteVerifier(

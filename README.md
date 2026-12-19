@@ -23,6 +23,7 @@
 | `plugin/index.mjs` | 供工具使用的清单加载导出 |
 | `bin/supervisor-pi.mjs` | 版本锁定的 Pi CLI 强制执行包装器 |
 | `bin/supervisor-omp.mjs` | 版本锁定的 OMP CLI 强制执行包装器 |
+| `adapters/host-runtime-contract.mjs` | 宿主运行期契约：运行时探测、能力校验、可选版本兼容覆盖与默认包根目录 |
 | `adapters/`、`src/` | 现有运行期实现（唯一事实来源） |
 | `build-plugin.mjs` | 构建 `dist/supervisor-plugin/` 并生成 SHA-256 文件清单 |
 | `verify/plugin-package.test.mjs` | 针对打包以及优先级/兜底契约的最窄测试 |
@@ -42,8 +43,13 @@
   node ./bin/supervisor-pi.mjs [pi args...]
   ```
   包装器复用 `adapters/pi-cli-enforce-entry.mjs` 和内存中的
-  `adapters/pi-cli-enforce-loader.mjs` 钩子。它锁定 Pi `1.9.0` 版本；
-  可用 `SUPERVISOR_PI_PACKAGE_ROOT` 指向另一个 `1.9.0` 包根目录。
+  `adapters/pi-cli-enforce-loader.mjs` 钩子。宿主运行时探测与能力校验集中在
+  `adapters/host-runtime-contract.mjs`：读取实际宿主 `package.json`，校验包名、
+  版本格式、必要文件存在、SDK/源码锚点，并在 Pi 写入路径校验 write 定义哈希。
+  版本号本身不是固定白名单，结构不兼容时继续 fail-closed；仅在路径/锚点存在
+  版本差异时使用可选兼容覆盖表。当前已验证的 `1.9.0` 是已知兼容项，不代表
+  其他版本（如 `19.8.3`）已通过验证；可用 `SUPERVISOR_PI_PACKAGE_ROOT` 指向
+  另一个满足能力契约的 Pi 包根目录。
 
 ### OMP
 
@@ -57,9 +63,13 @@
   bun ./bin/supervisor-omp.mjs [omp args...]
   ```
   包装器复用 `adapters/omp-19.7.0-enforce-launcher.mjs` 和
-  `adapters/omp-production-enforce.mjs`。它锁定 OMP `19.7.0` 版本；
-  当随附的 `.omp-19.7.0` 目录树不存在时，可用 `SUPERVISOR_OMP_PACKAGE_ROOT`
-  指向另一个 `19.7.0` 包根目录。
+  `adapters/omp-production-enforce.mjs`。宿主运行时探测与能力校验集中在
+  `adapters/host-runtime-contract.mjs`：读取实际宿主 `package.json`，校验包名、
+  版本格式、必要文件存在和 SDK 源码锚点；结构不兼容或锚点不匹配时继续
+  fail-closed，仅在路径/锚点存在版本差异时使用可选兼容覆盖表。当前已验证的
+  `19.7.0` 是已知兼容项，不代表其他版本（如 `19.8.3`）已通过验证；当随附的
+  `.omp-19.7.0` 目录树不存在时，可用 `SUPERVISOR_OMP_PACKAGE_ROOT` 指向另一个
+  满足能力契约的 OMP 包根目录。
 
 ## 配置
 

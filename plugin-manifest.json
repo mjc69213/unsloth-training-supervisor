@@ -3,7 +3,13 @@
   "name": "supervisor-pi-omp-plugin",
   "version": "1.0.0",
   "private": true,
-  "description": "Versionable Pi/OMP plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "description": "Versionable Pi/OMP plugin release package for the local supervisor: runtime package probing and capability validation, optional compatibility overrides, three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "runtimeValidation": {
+    "mode": "runtime_probe_capability",
+    "checks": ["package_name", "version_format", "required_files", "sdk_anchor", "write_definition_hash"],
+    "versionGating": "read_from_package_json_not_fixed_allowlist",
+    "compatibilityOverrides": "./adapters/host-runtime-contract.mjs"
+  },
   "hosts": {
     "pi": {
       "extension": "./plugin/pi.mjs",
@@ -11,6 +17,7 @@
       "enforceWrapper": "./bin/supervisor-pi.mjs",
       "enforceLoader": "./adapters/pi-cli-enforce-loader.mjs",
       "enforceHook": "./adapters/pi-production-enforce.mjs",
+      "runtimeContract": "./adapters/host-runtime-contract.mjs",
       "packageRootEnv": "SUPERVISOR_PI_PACKAGE_ROOT",
       "projectAllowlistEnv": "SUPERVISOR_PI_ENFORCE_PROJECTS",
       "logEnv": "SUPERVISOR_PI_ENFORCE_LOG_PATH"
@@ -20,6 +27,7 @@
       "extensionLoadExample": "omp --no-extensions -e ./plugin/omp.mjs",
       "enforceWrapper": "./bin/supervisor-omp.mjs",
       "enforceHook": "./adapters/omp-production-enforce.mjs",
+      "runtimeContract": "./adapters/host-runtime-contract.mjs",
       "streamHookEnv": "SUPERVISOR_OMP_STREAM_HOOK",
       "packageRootEnv": "SUPERVISOR_OMP_PACKAGE_ROOT",
       "projectAllowlistEnv": "SUPERVISOR_OMP_ENFORCE_PROJECTS",

@@ -5,6 +5,7 @@ import {
   THREE_SOURCE_ENFORCE_ENV,
   THREE_SOURCE_OPT_IN_VALUE,
 } from "./three-source-enforce.mjs";
+import { resolveHostPackageRoot } from "./host-runtime-contract.mjs";
 
 // Process-level opt-in enforcement launcher. Default OMP entry and the older
 // observe-only bypass launcher remain untouched. Enablement requires
@@ -48,7 +49,7 @@ async function installPilotLoaderIfAllowed() {
       return;
     }
     const { installOmpHostLoader } = await import("./omp-19.7.0-host-loader.mjs");
-    await installOmpHostLoader();
+    await installOmpHostLoader({ packageRoot: resolveHostPackageRoot("omp") });
   } catch {
     // Fail open: on any loader/plugin error keep the normal SDK load path.
   }
