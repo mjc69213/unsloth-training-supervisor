@@ -873,12 +873,16 @@ export function createSemanticStreamCoordinator(options = {}) {
       : (checkpoint.isRetry === true ? 2 : 1);
     const requestHash = typeof checkpoint.requestHash === "string" && checkpoint.requestHash
       ? checkpoint.requestHash : null;
+    const isRetryAttempt = checkpoint.isRetry === true ||
+      (Number.isFinite(checkpoint.attempt) && checkpoint.attempt > 1);
     const meta = {
       host: hostName,
       session_id: sessionId,
       interaction_key: interactionKey,
       review_turn_id: reviewTurnId,
       attempt,
+      is_retry: isRetryAttempt,
+      stage: preflight ? "preflight" : "check",
       request_hash: requestHash,
       prompt_id: promptId,
       interaction_id: interactionId,
@@ -909,8 +913,6 @@ export function createSemanticStreamCoordinator(options = {}) {
       ? requestText
       : (requestText || state.request || "");
     const effectiveRequestHash = requestHash || fragmentSha256(effectiveRequestText);
-    const isRetryAttempt = checkpoint.isRetry === true ||
-      (Number.isFinite(checkpoint.attempt) && checkpoint.attempt > 1);
     if (isRetryAttempt && state.corrections === 0) state.corrections = correctionLimit;
     const callSeq = ++state.seq;
 
@@ -1383,7 +1385,9 @@ export function createSemanticStreamCoordinator(options = {}) {
       };
     }
 
-    if (outcome.status === "clean") {
+    const uncoveredOnClean = Number.isFinite(outcome.deterministic_uncovered_count) &&
+      outcome.deterministic_uncovered_count > 0;
+    if (outcome.status === "clean" && !uncoveredOnClean) {
       breakerSuccess();
       state.lastOutcome = "clean";
       baseLog.breaker_state = breaker.state;
@@ -1456,6 +1460,7 @@ export function createSemanticStreamCoordinator(options = {}) {
       session_id: sessionId,
       interaction_key: key,
       review_turn_id: raw.startsWith("turn:") ? raw.slice(5) : raw,
+      stage: "finish",
     });
     return Boolean(state);
   }

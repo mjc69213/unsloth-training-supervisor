@@ -136,7 +136,7 @@ function lifecycleMessage(message) {
   return copy;
 }
 
-function stableInteractionTurnId(context, host) {
+export function stableInteractionTurnId(context, host, { deterministicOnly = false } = {}) {
   const nativeIdentity = ["promptId", "interactionId"]
     .map((key) => context?.[key])
     .filter((value) => typeof value === "string" && value.trim())
@@ -161,7 +161,7 @@ function stableInteractionTurnId(context, host) {
     const digest = stableFingerprint({ host, nativeIdentity });
     return `interaction-${digest.slice(0, 32)}`;
   }
-  return randomUUID();
+  return deterministicOnly ? null : randomUUID();
 }
 
 function resultContinuesInteraction(result) {

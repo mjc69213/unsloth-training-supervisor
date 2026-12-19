@@ -1004,12 +1004,28 @@ test("Plan A keeps original prompt and blocks only a contract-confirmed BOM writ
     assert.equal(snapshots.length, 1);
     assert.equal(snapshots[0].status, "ready");
     assert.equal(snapshots[0].memory_count > 0, true);
+    assert.equal(snapshots[0].schema_version, "1.0");
+    assert.equal(typeof snapshots[0].event_id, "string");
+    assert.equal(typeof snapshots[0].seq, "number");
+    assert.equal(snapshots[0].session_id, "omp-production-enforce");
+    assert.equal(typeof snapshots[0].review_turn_id, "string");
+    assert.equal(snapshots[0].interaction_key,
+      `turn:${snapshots[0].review_turn_id}`);
     const retries = logs.filter((item) =>
       item.event === "semantic_stream" && item.action === "retry" &&
       item.status === "violation");
     assert.equal(retries.length >= 1, true);
     assert.equal(retries[0].status, "violation");
     assert.equal(retries[0].planned_rule_count >= retries[0].attempted_rule_count, true);
+    assert.equal(retries[0].schema_version, "1.0");
+    assert.notEqual(retries[0].event_id, snapshots[0].event_id);
+    assert.equal(retries[0].review_turn_id, snapshots[0].review_turn_id);
+    assert.equal(retries[0].interaction_key, snapshots[0].interaction_key);
+    assert.equal(retries[0].session_id, snapshots[0].session_id);
+    assert.equal(retries[0].catalog_hash, snapshots[0].catalog_hash);
+    assert.equal(retries[0].attempt, 1);
+    assert.equal(retries[0].is_retry, false);
+    assert.equal(typeof retries[0].phase, "string");
   } finally {
     rmSync(absolutePath, { force: true });
   }
@@ -1103,7 +1119,7 @@ test("Plan A keeps original path when async native verifier rejects", async () =
   }
 });
 
-test("Plan A recalls uncontracted rules for hashed telemetry without blocking", async () => {
+test("Plan A fails closed uncontracted mandatory rules while keeping recall telemetry", async () => {
   const logs = [];
   const gateway = makeGateway(({ messages, responseSchema }) => {
     const user = messages.find((message) => message.role === "user")?.content ?? "";
@@ -1143,17 +1159,23 @@ test("Plan A recalls uncontracted rules for hashed telemetry without blocking", 
   };
   const out = await consume(harness.wrap(context));
   assert.equal(harness.upstreamCalls, 1);
-  assert.equal(JSON.stringify(out.events).includes("BANANA"), true);
+  assert.equal(JSON.stringify(out.events).includes("BANANA"), false);
   assert.deepEqual(releasedToolCalls(out.events), []);
   const decisions = logs.filter((item) =>
     item.event === "semantic_stream" && Array.isArray(item.recall_only_candidate_hashes));
   assert.equal(decisions.length >= 1, true);
   const last = decisions[decisions.length - 1];
-  assert.equal(last.action, "allow");
+  assert.equal(last.action, "stop");
+  assert.equal(last.status, "incomplete");
+  assert.equal(last.reason, "unstructured_rules_unverified");
+  assert.equal(last.original_reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(last.deterministic_fallback, true);
+  assert.equal(last.unstructured_unverified, true);
+  assert.equal(last.deterministic_uncovered_count, 1);
+  assert.equal((last.deterministic_uncovered_rule_ids ?? []).length >= 1, true);
   assert.equal(last.recall_only_candidate_count >= 1, true);
   assert.equal(last.recall_only_candidate_hashes.length >= 1, true);
-  assert.equal((last.rule_ids ?? []).length, 0);
-  assert.equal(logs.some((item) => item.action === "retry" || item.action === "stop"), false);
+  assert.equal((last.rule_ids ?? []).length >= 1, true);
 });
 function scopeProbeRule(overrides = {}) {
   const body = "PLAN_A_SCOPE_PROBE must be verified before finalizing.";

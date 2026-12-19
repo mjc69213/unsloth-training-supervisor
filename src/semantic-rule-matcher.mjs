@@ -1097,23 +1097,26 @@ function evaluateDeterministicConditions(entry, { text, prefixTail = "" } = {}) 
 }
 
 function evaluateDeterministicEntries({
-  contracts = [], semanticEntries = [], activeScope, options, observations,
-  prefixTail = "", text = "", contractFacts = null,
+  contracts = [], semanticEntries = [], unboundEntries = [], activeScope, options,
+  observations, prefixTail = "", text = "", contractFacts = null,
 }) {
   const facts = contractFacts ?? contractFactsFor({
     options, observations, activeScope, prefixTail, text,
   });
   let covered = 0;
   let uncovered = 0;
+  let unboundUncovered = 0;
   let checkFailed = false;
   const uncoveredIds = [];
   const evaluatedContracts = new Map();
-  const markUncovered = (entry) => {
+  const markUncovered = (entry, unbound = false) => {
     uncovered += 1;
+    if (unbound) unboundUncovered += 1;
     if (uncoveredIds.length < 16 && typeof entry?.rule_id === "string" && entry.rule_id) {
       uncoveredIds.push(entry.rule_id);
     }
   };
+  for (const entry of unboundEntries) markUncovered(entry, true);
   for (const entry of contracts) {
     if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
         !isInterruptibleForScope(entry, activeScope).ok) continue;
@@ -1161,6 +1164,7 @@ function evaluateDeterministicEntries({
       },
       covered,
       uncovered,
+      unboundUncovered,
       uncoveredIds,
       checkFailed,
       evaluated: evaluatedContracts,
@@ -1170,17 +1174,9 @@ function evaluateDeterministicEntries({
     if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
         !isInterruptibleForScope(entry, activeScope).ok) continue;
     const compiled = compileDeterministicCondition(entry);
-    if (!compiled.ok) {
-      markUncovered(entry);
-      continue;
-    }
+    if (!compiled.ok) continue;
     const evaluated = evaluateDeterministicConditions(entry, { text, prefixTail });
-    if (!evaluated.ok) {
-      markUncovered(entry);
-      continue;
-    }
-    covered += 1;
-    if (!evaluated.matched) continue;
+    if (!evaluated.ok || !evaluated.matched) continue;
     return {
       violation: {
         entry,
@@ -1191,12 +1187,18 @@ function evaluateDeterministicEntries({
       },
       covered,
       uncovered,
+      unboundUncovered,
       uncoveredIds,
       checkFailed,
     };
   }
   return {
-    violation: null, covered, uncovered, uncoveredIds, checkFailed,
+    violation: null,
+    covered,
+    uncovered,
+    unboundUncovered,
+    uncoveredIds,
+    checkFailed,
     evaluated: evaluatedContracts,
   };
 }
@@ -1687,6 +1689,7 @@ export async function check(options = {}) {
   const contracts = [];
   const semanticEntries = [];
   const recallOnlyEntries = [];
+  const unboundMandatoryEntries = [];
   for (const entry of eligible) {
     if (entry.recall_only_reason) {
       recallOnlyEntries.push(entry);
@@ -1717,12 +1720,14 @@ export async function check(options = {}) {
           continue;
         }
         semanticEntries.push(entry);
+        unboundMandatoryEntries.push(entry);
         continue;
       }
       if (recallOnlyMode) {
         recallOnlyEntries.push(entry);
         continue;
       }
+      unboundMandatoryEntries.push(entry);
       continue;
     }
     contracts.push({
@@ -1739,8 +1744,35 @@ export async function check(options = {}) {
   counts.semantic_candidate_count = semanticEntries.length;
   counts.interruptible_count = contracts.length + semanticEntries.length +
     (recallOnlyMode ? recallOnlyEntries.length : 0);
+  const unboundCount = unboundMandatoryEntries.length;
+  const unboundIds = unboundMandatoryEntries
+    .map((entry) => entry.rule_id)
+    .filter((ruleId) => typeof ruleId === "string" && ruleId)
+    .slice(0, 16);
   if (contracts.length === 0 && semanticEntries.length === 0 &&
       (recallOnlyEntries.length === 0 || !recallOnlyMode)) {
+    const registryInvalid = registryProvided && !registryValid;
+    if (unboundCount > 0 && !deterministicOnly) {
+      return outcome({
+        status: "incomplete",
+        reason: "uncontracted_mandatory_rules_unverified",
+        scope: activeScope,
+        snapshotOrigin: resolvedOrigin, index, counts, modelCalls: 0,
+        latencyMs: latency(), pages: [], pagesChecked: 0,
+        errorCode: registryInvalid ? "rule_contract_registry_invalid" : undefined,
+        extra: {
+          incomplete: true,
+          vacuum_kind: "contract_filtered",
+          deterministic_coverage: "trusted_contracts+ttsr_conditions",
+          deterministic_covered_count: 0,
+          deterministic_uncovered_count: unboundCount,
+          deterministic_uncovered_rule_ids: unboundIds,
+          deterministic_check_failed: false,
+          unstructured_prose_policy: "requires_model",
+          ...(registryInvalid ? { rule_contract_registry: "invalid" } : {}),
+        },
+      });
+    }
     return outcome({
       status: "clean",
       reason: semanticAdjudication && counts.contract_filtered_count > 0
@@ -1748,18 +1780,17 @@ export async function check(options = {}) {
       scope: activeScope,
       snapshotOrigin: resolvedOrigin, index, counts, modelCalls: 0,
       latencyMs: latency(), pages: [], pagesChecked: 0,
-      errorCode: registryProvided && !registryValid
-        ? "rule_contract_registry_invalid" : undefined,
+      errorCode: registryInvalid ? "rule_contract_registry_invalid" : undefined,
       extra: {
         vacuum_kind: "contract_filtered",
         deterministic_coverage: "trusted_contracts+ttsr_conditions",
         deterministic_covered_count: 0,
-        deterministic_uncovered_count: 0,
-        deterministic_uncovered_rule_ids: [],
+        deterministic_uncovered_count: unboundCount,
+        deterministic_uncovered_rule_ids: unboundIds,
         deterministic_check_failed: false,
         unstructured_prose_policy: "requires_model",
         ...(deterministicOnly ? { deterministic_only: true, deterministic_fallback: true } : {}),
-        ...(registryProvided && !registryValid ? { rule_contract_registry: "invalid" } : {}),
+        ...(registryInvalid ? { rule_contract_registry: "invalid" } : {}),
       },
     });
   }
@@ -1784,8 +1815,8 @@ export async function check(options = {}) {
     options, observations, activeScope, prefixTail, text,
   });
   const deterministic = evaluateDeterministicEntries({
-    contracts, semanticEntries, activeScope, options, observations,
-    prefixTail, text, contractFacts,
+    contracts, semanticEntries, unboundEntries: unboundMandatoryEntries,
+    activeScope, options, observations, prefixTail, text, contractFacts,
   });
   const evaluatedContracts = deterministic.evaluated ?? new Map();
   const deterministicExtra = {
@@ -2412,6 +2443,18 @@ export async function check(options = {}) {
     });
   }
   if (pagesChecked === pages.length) {
+    if (deterministic.unboundUncovered > 0) {
+      return outcome({
+        status: "incomplete", reason: "uncontracted_mandatory_rules_unverified",
+        scope: activeScope, snapshotOrigin: resolvedOrigin, index, counts, modelCalls,
+        latencyMs: latency(), pages, pagesChecked,
+        extra: {
+          incomplete: true,
+          ...deterministicExtra,
+          ...recallExtra(),
+        },
+      });
+    }
     return outcome({
       status: "clean", reason: "no_match_full_coverage", scope: activeScope,
       snapshotOrigin: resolvedOrigin, index, counts, modelCalls,

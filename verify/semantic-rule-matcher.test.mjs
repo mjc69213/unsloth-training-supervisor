@@ -605,12 +605,129 @@ test("true empty catalog is distinguished from filtered and contract-filtered ru
     hostSnapshot: snapshot,
     gatewayFactory: noContractGateway.gatewayFactory,
   });
-  assert.equal(noContract.status, "clean");
-  assert.equal(noContract.reason, "no_trusted_rule_contracts");
+  assert.equal(noContract.status, "incomplete");
+  assert.equal(noContract.reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(noContract.incomplete, true);
   assert.equal(noContract.vacuum_kind, "contract_filtered");
   assert.equal(noContract.contract_filtered_count, 1);
+  assert.equal(noContract.deterministic_uncovered_count, 1);
+  assert.deepEqual(noContract.deterministic_uncovered_rule_ids, ["r-no-contract"]);
   assert.equal(noContract.model_calls, 0);
   assert.equal(noContractGateway.calls.length, 0);
+});
+
+test("unbound mandatory natural-language rule fails closed after full model clean", async () => {
+  const snapshot = smokeSnapshot([
+    {
+      id: "r-bound-clean",
+      text: "不得输出蓝色香蕉。",
+      scope: ["text"],
+      interruptible: true,
+      priority: 10,
+    },
+    {
+      id: "r-unbound-mandatory",
+      text: "新增自然语言强制规则：回复中不得出现红色橙子。",
+      scope: ["text"],
+      interruptible: true,
+      priority: 9,
+    },
+  ]);
+  const ruleContracts = contractsForSnapshot(snapshot, {
+    "r-bound-clean": { scopes: ["text"], evaluate: noMatch },
+  });
+  const gateway = makeGateway(() => JSON.stringify({ matches: [], verdicts: [] }));
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "text",
+    request: "说明",
+    text: "普通说明，不包含违规内容。",
+    ruleContracts,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(result.incomplete, true);
+  assert.equal(result.violation, undefined);
+  assert.equal(result.model_calls, 1);
+  assert.equal(gateway.calls.length, 1);
+  assert.equal(result.deterministic_uncovered_count, 1);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, ["r-unbound-mandatory"]);
+});
+
+test("three-source semantic adjudication flags fail closed for unbound TTSR rule after full model clean", async () => {
+  const snapshot = {
+    host: "omp",
+    cwd: "D:/work/demo",
+    contextFiles: [{
+      path: "injected/AGENTS.md",
+      rules: [{
+        id: "r-bound-clean",
+        text: "不得输出蓝色香蕉。",
+        scope: ["text"],
+        interruptible: true,
+        priority: 10,
+      }],
+    }],
+    resolvedTtsrRules: [
+      {
+        id: "r-unbound-ttsr-condition",
+        text: "Replies must never contain RED_ORANGE_TOKEN.",
+        scope: ["text"],
+        interruptible: true,
+        condition: ["NEVER_MATCH_TOKEN"],
+        priority: 9,
+      },
+    ],
+  };
+  const ruleContracts = contractsForSnapshot(snapshot, {
+    "r-bound-clean": { scopes: ["text"], evaluate: noMatch },
+  });
+  const gateway = makeGateway(() => JSON.stringify({ matches: [], verdicts: [] }));
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "text",
+    request: "reply",
+    text: "ordinary safe reply",
+    ruleContracts,
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(result.incomplete, true);
+  assert.equal(result.violation, undefined);
+  assert.ok(result.model_calls >= 1);
+  assert.equal(gateway.calls.length, result.model_calls);
+  assert.equal(result.deterministic_uncovered_count, 1);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, ["r-unbound-ttsr-condition"]);
+});
+
+test("advisory recall-only rule is not treated as an unbound mandatory rule", async () => {
+  const snapshot = smokeSnapshot([{
+    id: "r-advisory-only",
+    text: "建议在回复中保持简洁。",
+    scope: ["text"],
+    interruptible: true,
+    mode: "audit",
+    priority: 10,
+  }]);
+  const gateway = makeGateway(() => JSON.stringify({ matches: [], verdicts: [] }));
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "text",
+    request: "说明",
+    text: "普通说明。",
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.reason, "no_match_full_coverage");
+  assert.equal(result.violation, undefined);
+  assert.equal(result.deterministic_uncovered_count ?? 0, 0);
 });
 
 test("equal-priority pages report incomplete on page limit and clean on full coverage", async () => {
@@ -1768,9 +1885,10 @@ test("contract resolution enforces exact text hash, version and effective scope"
     ruleContracts: wrongVersion,
     gatewayFactory: gateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
-  assert.equal(result.reason, "no_trusted_rule_contracts");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(result.vacuum_kind, "contract_filtered");
+  assert.equal(result.deterministic_uncovered_count, 1);
   assert.equal(result.model_calls, 0);
   assert.equal(gateway.calls.length, 0);
 
@@ -1786,8 +1904,8 @@ test("contract resolution enforces exact text hash, version and effective scope"
     ruleContracts: nullVersion,
     gatewayFactory: nullGateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
-  assert.equal(result.reason, "no_trusted_rule_contracts");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(nullGateway.calls.length, 0);
 
   const wrongScope = createTrustedRuleContractRegistry([{ ...baseDefinition, rule_version: "v2", scopes: ["tool"] }]);
@@ -1840,13 +1958,13 @@ test("same rule body with changed version cannot reuse a version-bound contract"
     ruleContracts: registryV1,
     gatewayFactory: gateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
-  assert.equal(result.reason, "no_trusted_rule_contracts");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(result.model_calls, 0);
   assert.equal(gateway.calls.length, 0);
 });
 
-test("invalid registry fails open while bound matcher defaults cannot be overridden at runtime", async () => {
+test("invalid registry fails closed while bound matcher defaults cannot be overridden at runtime", async () => {
   const snapshot = smokeSnapshot([{
     id: "r-bound",
     text: "最终回复不得出现‘蓝色香蕉’；出现时删除该短语。",
@@ -1910,8 +2028,8 @@ test("invalid registry fails open while bound matcher defaults cannot be overrid
     ruleContracts: { ...boundRegistry },
     gatewayFactory: invalidGateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
-  assert.equal(result.reason, "no_trusted_rule_contracts");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(result.error_code, "rule_contract_registry_invalid");
   assert.equal(result.rule_contract_registry, "invalid");
   assert.equal(invalidGateway.calls.length, 0);
@@ -2511,7 +2629,7 @@ test("semantic adjudication confirms ordinary AGENTS rules from independently ve
   assert.equal(gateway.calls.length, 1);
 });
 
-test("semantic adjudication fail-opens on non-violation verdicts, missing verdict, truncation and bad evidence", async () => {
+test("semantic adjudication does not confirm violations on non-violation verdicts, missing verdict, truncation and bad evidence but keeps unbound mandatory incomplete", async () => {
   const ruleText = "Replies must never contain BANANA because archived backup snapshots stay untouched.";
   const snapshot = smokeSnapshot([{
     id: "r-semantic-fail-open",
@@ -2542,7 +2660,8 @@ test("semantic adjudication fail-opens on non-violation verdicts, missing verdic
     const result = await run([{
       rule_index: indexFor(), verdict, evidence: "BANANA",
     }], { text: "BANANA" });
-    assert.equal(result.status, "clean", verdict);
+    assert.equal(result.status, "incomplete", verdict);
+    assert.equal(result.reason, "uncontracted_mandatory_rules_unverified", verdict);
     assert.equal(result.violation, undefined);
   }
   const missing = await run(undefined, { text: "BANANA" });
@@ -2561,15 +2680,18 @@ test("semantic adjudication fail-opens on non-violation verdicts, missing verdic
       interruptible: true,
     }]),
   });
-  assert.equal(truncated.status, "clean");
+  assert.equal(truncated.status, "incomplete");
+  assert.equal(truncated.reason, "uncontracted_mandatory_rules_unverified");
   const released = await run([{
     rule_index: indexFor(), verdict: "violation", evidence: "BANANA",
   }], { text: "safe", approvedText: "BANANA" }, "safe");
-  assert.equal(released.status, "clean");
+  assert.equal(released.status, "incomplete");
+  assert.equal(released.reason, "uncontracted_mandatory_rules_unverified");
   const fabricated = await run([{
     rule_index: indexFor(), verdict: "violation", evidence: "not in fragment",
   }], { text: "BANANA" });
-  assert.equal(fabricated.status, "clean");
+  assert.equal(fabricated.status, "incomplete");
+  assert.equal(fabricated.reason, "uncontracted_mandatory_rules_unverified");
 });
 
 test("semantic adjudication invalidates the whole page when any verdict is invalid", async () => {
@@ -2808,7 +2930,8 @@ test("semantic adjudication prompt distinguishes behavioral exceptions from proh
     semanticAdjudication: true,
     gatewayFactory: gateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(result.violation, undefined);
   assert.match(systemPrompt, /先判原文例外[\s\S]*allowed/u);
   assert.match(systemPrompt, /禁输出某类内容[\s\S]*violates/u);
@@ -3064,7 +3187,8 @@ test("semantic adjudication card prefix keeps only constraint metadata and omits
     semanticAdjudication: true,
     gatewayFactory: gateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(gateway.calls.length, 1);
   assert.match(userPrompt, /tool_names/);
   assert.match(userPrompt, /"write"/u);
@@ -3124,7 +3248,8 @@ test("semantic adjudication prompt keeps compact core constraints without duplic
     semanticAdjudication: true,
     gatewayFactory: gateway.gatewayFactory,
   });
-  assert.equal(result.status, "clean");
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
   assert.ok(systemPrompt.length >= 450 && systemPrompt.length <= 700,
     `semantic system prompt too long: ${systemPrompt.length} chars`);
   assert.match(systemPrompt, /逐张查<rule_cards>|逐张独立检查|逐卡/u);
@@ -3193,13 +3318,15 @@ test("semantic adjudication schema uses new verdict labels and parser maps alias
   assert.equal(violates.reason, "semantic_violation_detected");
   assert.equal(violates.violation.ruleId, "r-semantic-label");
   const allowed = await run("allowed");
-  assert.equal(allowed.status, "clean");
+  assert.equal(allowed.status, "incomplete");
+  assert.equal(allowed.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(allowed.violation, undefined);
   const legacyViolation = await run("violation");
   assert.equal(legacyViolation.status, "violation");
   assert.equal(legacyViolation.violation.ruleId, "r-semantic-label");
   const legacyCompliant = await run("compliant");
-  assert.equal(legacyCompliant.status, "clean");
+  assert.equal(legacyCompliant.status, "incomplete");
+  assert.equal(legacyCompliant.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(legacyCompliant.violation, undefined);
   const invalid = await run("maybe");
   assert.equal(invalid.status, "invalid");
@@ -3237,7 +3364,8 @@ test("semantic adjudication recovers invalid match quote from valid verdict evid
   assert.equal(recovered.violation.ruleId, "r-semantic-quote-fallback");
   assert.equal(recovered.violation.quote, "BANANA");
   const invalidEvidence = await run("NOT_IN_FRAGMENT", "ALSO_NOT_IN_FRAGMENT");
-  assert.equal(invalidEvidence.status, "clean");
+  assert.equal(invalidEvidence.status, "incomplete");
+  assert.equal(invalidEvidence.reason, "uncontracted_mandatory_rules_unverified");
   assert.equal(invalidEvidence.violation, undefined);
 
   const nonAdjudicableSnapshot = {
