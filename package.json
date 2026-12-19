@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Versionable Pi/OMP plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "description": "Versionable Pi/OMP/DSH plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
   "scripts": {
     "build:plugin": "node build-plugin.mjs",
-    "test:plugin": "node --test verify/plugin-package.test.mjs",
+    "test:plugin": "node --test verify/plugin-package.test.mjs verify/dsh-production-enforce.test.mjs",
     "test:core": "node --test verify/semantic-stream-coordinator.test.mjs verify/semantic-rule-matcher.test.mjs verify/pi-stream-filter.test.mjs verify/omp-stream-filter.test.mjs",
     "test": "npm run test:plugin && npm run test:core"
   },
@@ -18,10 +18,12 @@
     ".": "./plugin/index.mjs",
     "./pi": "./plugin/pi.mjs",
     "./omp": "./plugin/omp.mjs",
+    "./dsh": "./plugin/dsh.mjs",
     "./manifest": "./plugin-manifest.json",
     "./enforce/pi": "./adapters/pi-production-enforce.mjs",
     "./enforce/pi-loader": "./adapters/pi-cli-enforce-loader.mjs",
-    "./enforce/omp": "./adapters/omp-production-enforce.mjs"
+    "./enforce/omp": "./adapters/omp-production-enforce.mjs",
+    "./enforce/dsh": "./adapters/dsh-production-enforce.mjs"
   },
   "pi": {
     "extensions": ["./plugin/pi.mjs"]
@@ -29,9 +31,14 @@
   "omp": {
     "extensions": ["./plugin/omp.mjs"]
   },
+  "dsh": {
+    "bundle": {
+      "patch": "./plugin/dsh.patch.yml"
+    }
+  },
   "supervisorPlugin": {
     "manifest": "./plugin-manifest.json",
-    "hosts": ["pi", "omp"]
+    "hosts": ["pi", "omp", "dsh"]
   },
   "files": [
     "adapters",

@@ -1,0 +1,4 @@
+# supervisor DSH bundle patch
+- insert:
+    - id: supervisor-dsh
+      name: 'supervisor-pi-omp-plugin/dsh'

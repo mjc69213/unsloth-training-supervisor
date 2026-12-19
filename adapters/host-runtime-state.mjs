@@ -34,6 +34,7 @@ import {
 
 export const PI_ENFORCE_STATE_ENV = "SUPERVISOR_PI_ENFORCE_STATE_PATH";
 export const OMP_ENFORCE_STATE_ENV = "SUPERVISOR_OMP_ENFORCE_STATE_PATH";
+export const DSH_ENFORCE_STATE_ENV = "SUPERVISOR_DSH_ENFORCE_STATE_PATH";
 export const HOST_HOOK_SESSION_NONCE_ENV = "SUPERVISOR_HOOK_SESSION_NONCE";
 export const HOST_ROLLBACK_ENV = "SUPERVISOR_HOST_ROLLBACK";
 export const HOST_ROLLBACK_USED_ENV = "SUPERVISOR_HOST_ROLLBACK_USED";
@@ -46,13 +47,15 @@ const LOCK_TTL_MS = 2_000;
 const STATE_SCHEMA_VERSION = 1;
 
 function hostStateEnv(host) {
-  return host === "pi" ? PI_ENFORCE_STATE_ENV : OMP_ENFORCE_STATE_ENV;
+  if (host === "pi") return PI_ENFORCE_STATE_ENV;
+  if (host === "dsh") return DSH_ENFORCE_STATE_ENV;
+  return OMP_ENFORCE_STATE_ENV;
 }
 
 function hostLogEnv(host) {
-  return host === "pi"
-    ? "SUPERVISOR_PI_ENFORCE_LOG_PATH"
-    : "SUPERVISOR_OMP_ENFORCE_LOG_PATH";
+  if (host === "pi") return "SUPERVISOR_PI_ENFORCE_LOG_PATH";
+  if (host === "dsh") return "SUPERVISOR_DSH_ENFORCE_LOG_PATH";
+  return "SUPERVISOR_OMP_ENFORCE_LOG_PATH";
 }
 
 export function defaultHostStatePath(host) {

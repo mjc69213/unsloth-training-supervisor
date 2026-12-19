@@ -1092,6 +1092,56 @@ export function createSemanticStreamCoordinator(options = {}) {
       text, cacheKey,
     };
 
+    // A trusted contract may fully evaluate an exact DSH tool call before any
+    // model adjudication is needed. Only violations short-circuit here; clean
+    // or unknown deterministic results still proceed through the normal matcher.
+    if (hostName === "dsh" && preflight && matcherDeterministicCheck) {
+      let deterministicPreflight = null;
+      try {
+        deterministicPreflight = await matcherDeterministicCheck({
+          ...checkOptionsBase,
+          deterministicOnly: true,
+          deadlineAt: Infinity,
+          budgetMs: Infinity,
+          signal: signal ?? undefined,
+          isStale: () => Boolean(signal?.aborted) ||
+            callSeq !== state.seq || state.finished,
+          gateway: undefined,
+          gatewayFactory: undefined,
+        });
+      } catch {
+        deterministicPreflight = null;
+      }
+      if (signal?.aborted || callSeq !== state.seq || state.finished) {
+        const reason = signal?.aborted
+          ? "aborted"
+          : (state.finished ? "interaction_finished" : "context_changed");
+        safeLog(log, "semantic_stream", {
+          ...diagnostics, action: "allow", status: "cancelled", reason,
+        }, meta);
+        return decisionAllow({ status: "cancelled", reason, interactionKey });
+      }
+      if (deterministicPreflight?.status === "violation") {
+        const telemetry = outcomeTelemetry(deterministicPreflight);
+        return handleViolationOutcome(deterministicPreflight, {
+          state, cacheKey, text, meta, cacheable: false,
+          baseLog: {
+            ...diagnostics,
+            ...telemetry,
+            original_status: null,
+            original_reason: null,
+            deterministic_fallback: true,
+            deterministic_precheck: true,
+            unstructured_prose_policy: normalizedProsePolicy,
+            scope: deterministicPreflight.scope ?? scope,
+            phase,
+            is_final: diagnostics.is_final,
+            breaker_state: breaker.state,
+          },
+        });
+      }
+    }
+
     if (clock() >= state.deadlineAt) {
       return applyDeterministicFallback({
         ...fallbackContext,

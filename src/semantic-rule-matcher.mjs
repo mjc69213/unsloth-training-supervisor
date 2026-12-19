@@ -540,6 +540,9 @@ function normalizeInjectedRule(raw, { sourceDefault, fallbackId }) {
     source,
     title: String(title),
     text,
+    text_hash: typeof raw.text_hash === "string" && raw.text_hash.trim()
+      ? raw.text_hash
+      : sha256Text(text),
     scope: defaultScopeForSource(source, explicitScope),
   };
 }

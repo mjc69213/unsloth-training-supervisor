@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Build a deterministic, versioned dual-host plugin release directory.
+// Build a deterministic, versioned multi-host plugin release directory.
 // The release copies the existing runtime sources as-is and records SHA-256
 // hashes in plugin-manifest.json; it never duplicates rule logic or writes
 // outside the requested output directory.
@@ -28,7 +28,7 @@ const COPY_ROOTS = [
   "plugin-manifest.json",
   "README.md",
 ];
-const COPY_EXTENSIONS = new Set([".mjs", ".js", ".json", ".md"]);
+const COPY_EXTENSIONS = new Set([".mjs", ".js", ".json", ".md", ".yml"]);
 
 function parseArgs(argv) {
   let out = "dist/supervisor-plugin";
@@ -73,7 +73,7 @@ function collectFiles(rootRelative, acc) {
   }
 }
 
-function validateReferences(manifest, paths) {
+function validateReferences(manifest, paths, pkg = null) {
   const referenced = new Set();
   const add = (value) => {
     if (typeof value === "string" && value.startsWith("./")) referenced.add(toPosix(value.slice(2)));
@@ -87,6 +87,9 @@ function validateReferences(manifest, paths) {
   }
   for (const capability of Object.values(manifest.capabilities ?? {})) add(capability?.runtime);
   add(manifest.runtimeValidation?.compatibilityOverrides);
+  if (typeof pkg?.dsh?.bundle?.patch === "string" && pkg.dsh.bundle.patch.startsWith("./")) {
+    add(pkg.dsh.bundle.patch);
+  }
   for (const path of referenced) {
     if (!paths.has(path)) throw new Error(`Manifest references missing file: ${path}`);
   }
@@ -108,7 +111,7 @@ const sourcePaths = [];
 for (const root of COPY_ROOTS) collectFiles(root, sourcePaths);
 sourcePaths.sort();
 const sourcePathSet = new Set(sourcePaths);
-validateReferences(sourceManifest, sourcePathSet);
+validateReferences(sourceManifest, sourcePathSet, pkg);
 
 const sourceHashes = [];
 for (const relativePath of sourcePaths) {
@@ -129,6 +132,7 @@ const releasePackage = {
   exports: pkg.exports,
   pi: pkg.pi,
   omp: pkg.omp,
+  dsh: pkg.dsh,
   supervisorPlugin: pkg.supervisorPlugin,
   dependencies: pkg.dependencies ?? {},
   files: [

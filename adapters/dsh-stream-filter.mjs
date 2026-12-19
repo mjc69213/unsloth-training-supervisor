@@ -1,0 +1,447 @@
+// Maps DeepSeek Harness StreamChunk boundaries to the shared semantic
+// coordinator and enforces fail-closed decisions without leaking text.
+import { createHash } from "node:crypto";
+import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
+
+const HOST = "dsh";
+export const DSH_STREAM_CONTRACT_VERSION = "1.0";
+const DEGRADED_STATUSES = new Set([
+  "failed",
+  "invalid",
+  "incomplete",
+  "unavailable",
+  "timeout",
+  "deadline",
+  "error",
+  "breaker",
+  "disabled",
+]);
+
+function stableHash(value) {
+  return createHash("sha256").update(String(value ?? "")).digest("hex");
+}
+
+// DSH's native write tool names its path parameter `file_path`; the shared
+// BOM contract evaluates the host-neutral `{ path, content }` shape. Only
+// normalize the exact two-field native shape so extra fields stay fail-open.
+export function normalizeDshToolArgs(toolName, args) {
+  if (String(toolName ?? "").trim().toLowerCase() !== "write") return args;
+  if (!args || typeof args !== "object" || Array.isArray(args)) return args;
+  const keys = Object.keys(args);
+  if (keys.length !== 2 || !keys.includes("file_path") || !keys.includes("content")) return args;
+  if (typeof args.file_path !== "string" || typeof args.content !== "string") return args;
+  return { path: args.file_path, content: args.content };
+}
+
+function textOfContent(content) {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  return content
+    .filter((block) => block && block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("");
+}
+
+function requestTextOf(request) {
+  if (!Array.isArray(request?.messages)) return "";
+  for (let index = request.messages.length - 1; index >= 0; index -= 1) {
+    const message = request.messages[index];
+    if (message?.role === "user") return textOfContent(message.content);
+  }
+  return "";
+}
+
+function reasonOf(decision, fallback = "blocked") {
+  const reason = typeof decision?.reason === "string" ? decision.reason : "";
+  return reason.replace(/[^A-Za-z0-9_.:-]/gu, "_").slice(0, 80) || fallback;
+}
+
+function blockedFinish(reason) {
+  return {
+    type: "finish",
+    reason: {
+      kind: "error",
+      failure: {
+        code: "SUPERVISOR_4B_BLOCKED",
+        message: `Blocked by supervisor rule enforcement: ${reason}`,
+        retryable: false,
+      },
+    },
+  };
+}
+
+export function dshDecisionBlocker(decision) {
+  if (!decision || typeof decision !== "object") return "coordinator_no_decision";
+  const action = decision.action;
+  const status = typeof decision.status === "string" ? decision.status : "";
+  if (action === "stop") return reasonOf(decision, "stopped");
+  if (action === "retry") return "retry_unsupported";
+  if (action !== "allow") return reasonOf(decision, "invalid_action");
+  if (decision.incomplete === true || DEGRADED_STATUSES.has(status)) {
+    return reasonOf(decision, status || "degraded");
+  }
+  if (status === "skipped" &&
+      decision.reason !== "scope_not_applicable" &&
+      decision.reason !== "tool_not_applicable") {
+    return reasonOf(decision, "skipped");
+  }
+  return null;
+}
+
+function parseToolArguments(raw) {
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return raw;
+  if (typeof raw !== "string") return raw ?? "";
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : raw;
+  } catch {
+    return raw;
+  }
+}
+
+function blockKey(block) {
+  return `${block.type}:${block.index}`;
+}
+
+function blockSignature(block) {
+  if (block.type === "tool-call") {
+    return `${blockKey(block)}:${block.id ?? ""}:${block.name ?? ""}:${block.arguments ?? ""}`;
+  }
+  return `${blockKey(block)}:${block.text ?? ""}`;
+}
+
+export function createDshStreamFilter({
+  upstreamFactory,
+  coordinator,
+  snapshot = null,
+  gate = null,
+  log = null,
+} = {}) {
+  if (typeof upstreamFactory !== "function") {
+    throw new Error("DSH stream filter requires upstreamFactory");
+  }
+  if (!coordinator || typeof coordinator.checkCheckpoint !== "function") {
+    throw new Error("DSH stream filter requires coordinator");
+  }
+
+  return (model, context = {}, options = {}) => {
+    const request = context && typeof context === "object" ? context : {};
+    const cwd = typeof request.cwd === "string" ? request.cwd : options.cwd;
+    const reviewTurnId = stableInteractionTurnId(request, HOST, { deterministicOnly: true });
+    const requestText = requestTextOf(request);
+    const requestHash = stableHash(requestText || JSON.stringify(request.messages ?? []));
+    const signal = options?.signal ?? request?.signal;
+    const attempt = 1;
+    const contextForCoordinator = cwd ? { ...request, cwd } : request;
+
+    const safeLog = (payload = {}) => {
+      if (typeof log !== "function") return;
+      try {
+        log("semantic_stream", {
+          ...payload,
+          attempt,
+          is_retry: false,
+          phase: payload.phase ?? "done",
+          scope: payload.scope ?? "text",
+          request_hash: requestHash,
+          ...(snapshot?.catalog_hash ? { catalog_hash: snapshot.catalog_hash } : {}),
+        }, { review_turn_id: reviewTurnId });
+      } catch {
+        // Logging must not affect stream enforcement.
+      }
+    };
+
+    const finishInteraction = (reason) => {
+      if (typeof coordinator.finishInteraction === "function") {
+        try { coordinator.finishInteraction(reviewTurnId, reason); } catch { /* ignore */ }
+      }
+      if (gate && typeof gate.finishInteraction === "function") {
+        try { gate.finishInteraction(reviewTurnId); } catch { /* ignore */ }
+      }
+    };
+
+    async function* run() {
+      if (typeof coordinator.beginInteraction === "function") {
+        try { coordinator.beginInteraction(reviewTurnId); } catch { /* ignore */ }
+      }
+      if (gate && typeof gate.beforeAttempt === "function") {
+        let verdict;
+        try { verdict = gate.beforeAttempt({ reviewTurnId }); } catch {
+          verdict = { allow: false, reason: "gate_error" };
+        }
+        if (verdict && verdict.allow === false) {
+          safeLog({ action: "stop", status: "blocked", reason: verdict.reason ?? "gate_blocked" });
+          yield blockedFinish(verdict.reason ?? "gate_blocked");
+          finishInteraction("gate_blocked");
+          return;
+        }
+      }
+
+      const pending = [];
+      const blocks = new Map();
+      const checked = new Map();
+      let released = false;
+      let blockedReason = null;
+
+      const checkDecision = async (phase, scope, block) => {
+        const key = block ? blockKey(block) : `${phase}:${scope}`;
+        const signature = block ? blockSignature(block) : `${key}:empty`;
+        if (checked.get(key) === signature) return null;
+        const base = {
+          host: HOST,
+          contract_version: DSH_STREAM_CONTRACT_VERSION,
+          reviewTurnId,
+          attempt,
+          isRetry: false,
+          requestHash,
+          phase,
+          scope,
+          isFinal: phase === "done",
+          request: requestText,
+          context: contextForCoordinator,
+          signal,
+        };
+        let decision;
+        if (scope === "tool") {
+          const toolCall = {
+            type: "toolCall",
+            id: block?.id ?? "",
+            name: block?.name ?? "",
+            arguments: normalizeDshToolArgs(block?.name, parseToolArguments(block?.arguments)),
+          };
+          decision = await coordinator.preflightToolCall({
+            ...base,
+            toolName: toolCall.name,
+            toolArgs: toolCall.arguments,
+            toolCall,
+          });
+        } else {
+          decision = await coordinator.checkCheckpoint({
+            ...base,
+            ...(scope === "thinking"
+              ? { text: "", thinking: block?.text ?? "" }
+              : { text: block?.text ?? "" }),
+          });
+        }
+        checked.set(key, signature);
+        return { decision, phase, scope };
+      };
+
+      const ensureRelease = async () => {
+        if (pending.length === 0) return true;
+        if (!released) {
+          if (gate && typeof gate.beforeRelease === "function") {
+            let verdict;
+            try { verdict = gate.beforeRelease({ reviewTurnId }); } catch {
+              verdict = { allow: false, reason: "gate_error" };
+            }
+            if (verdict && verdict.allow === false) {
+              blockedReason = verdict.reason ?? "gate_blocked";
+              safeLog({ action: "stop", status: "blocked", reason: blockedReason });
+              return false;
+            }
+          }
+          released = true;
+        }
+        return true;
+      };
+
+      const applyBlock = async (block, phase, scope) => {
+        let result;
+        try {
+          result = await checkDecision(phase, scope, block);
+        } catch (error) {
+          blockedReason = typeof error?.code === "string" && error.code
+            ? error.code : "coordinator_error";
+          safeLog({ action: "stop", status: "blocked", reason: blockedReason, phase, scope });
+          return false;
+        }
+        if (!result) return true;
+        const blocker = dshDecisionBlocker(result.decision);
+        if (blocker) {
+          const status = result.decision?.status ?? "blocked";
+          const action = result.decision?.action === "retry" ? "stop" : (result.decision?.action ?? "stop");
+          safeLog({
+            action,
+            status: action === "stop" ? "blocked" : status,
+            reason: blocker,
+            phase,
+            scope,
+            deterministic_fallback: result.decision?.deterministic_fallback === true,
+          });
+          blockedReason = blocker;
+          return false;
+        }
+        safeLog({
+          action: "allow",
+          status: result.decision?.status ?? "clean",
+          reason: result.decision?.reason ?? "allowed",
+          phase,
+          scope,
+          deterministic_fallback: result.decision?.deterministic_fallback === true,
+        });
+        return true;
+      };
+
+      const upstream = upstreamFactory(model, request, options);
+      try {
+        for await (const chunk of upstream) {
+          if (signal?.aborted) {
+            finishInteraction("aborted");
+            return;
+          }
+          if (!chunk || typeof chunk.type !== "string") {
+            pending.push(chunk);
+            continue;
+          }
+          if (chunk.type === "block-start") {
+            pending.push(chunk);
+            const block = { type: "text", index: chunk.index, text: "" };
+            blocks.set(chunk.index, block);
+            continue;
+          }
+          if (chunk.type === "text-delta" || chunk.type === "reasoning-delta") {
+            pending.push(chunk);
+            const type = chunk.type === "text-delta" ? "text" : "thinking";
+            const block = blocks.get(chunk.index) ?? { type, index: chunk.index, text: "" };
+            block.type = type;
+            block.text = `${block.text ?? ""}${typeof chunk.text === "string" ? chunk.text : ""}`;
+            blocks.set(chunk.index, block);
+            continue;
+          }
+          if (chunk.type === "tool-call-delta") {
+            pending.push(chunk);
+            const block = blocks.get(chunk.index ?? chunk.id) ?? {
+              type: "tool-call",
+              index: chunk.index ?? chunk.id,
+              id: chunk.id,
+              name: "",
+              arguments: "",
+            };
+            if (typeof chunk.id === "string") block.id = chunk.id;
+            if (typeof chunk.name === "string") block.name = `${block.name ?? ""}${chunk.name}`;
+            if (typeof chunk.argumentsDelta === "string") {
+              block.arguments = `${block.arguments ?? ""}${chunk.argumentsDelta}`;
+            }
+            blocks.set(block.index, block);
+            continue;
+          }
+          if (chunk.type === "block-end") {
+            pending.push(chunk);
+            const existing = blocks.get(chunk.index);
+            const finalBlock = chunk.block && typeof chunk.block === "object" ? chunk.block : null;
+            let block;
+            if (finalBlock?.type === "tool-call") {
+              block = {
+                type: "tool-call",
+                index: chunk.index,
+                id: finalBlock.id ?? existing?.id ?? "",
+                name: finalBlock.name ?? existing?.name ?? "",
+                arguments: finalBlock.arguments ?? existing?.arguments ?? "",
+              };
+            } else if (finalBlock?.type === "reasoning") {
+              block = {
+                type: "thinking",
+                index: chunk.index,
+                text: finalBlock.text ?? existing?.text ?? "",
+              };
+            } else {
+              block = {
+                type: "text",
+                index: chunk.index,
+                text: finalBlock?.text ?? existing?.text ?? "",
+              };
+            }
+            blocks.set(chunk.index, block);
+            const phase = block.type === "text" ? "text_end"
+              : (block.type === "thinking" ? "thinking_end" : "toolcall_end");
+            const scope = block.type === "text" ? "text"
+              : (block.type === "thinking" ? "thinking" : "tool");
+            if (!(await applyBlock(block, phase, scope))) {
+              yield blockedFinish(blockedReason ?? "blocked");
+              finishInteraction("blocked");
+              return;
+            }
+            if (!(await ensureRelease())) {
+              yield blockedFinish(blockedReason ?? "gate_blocked");
+              finishInteraction("gate_blocked");
+              return;
+            }
+            for (const pendingChunk of pending) yield pendingChunk;
+            pending.length = 0;
+            continue;
+          }
+          if (chunk.type === "finish") {
+            for (const [index, block] of blocks) {
+              if (checked.get(blockKey(block)) === blockSignature(block)) continue;
+              const phase = block.type === "text" ? "text_end"
+                : (block.type === "thinking" ? "thinking_end" : "toolcall_end");
+              const scope = block.type === "text" ? "text"
+                : (block.type === "thinking" ? "thinking" : "tool");
+              if (!(await applyBlock(block, phase, scope))) {
+                yield blockedFinish(blockedReason ?? "blocked");
+                finishInteraction("blocked");
+                return;
+              }
+              void index;
+            }
+            if (blocks.size === 0 && !released) {
+              if (!(await applyBlock({ type: "text", index: 0, text: "" }, "done", "text"))) {
+                yield blockedFinish(blockedReason ?? "blocked");
+                finishInteraction("blocked");
+                return;
+              }
+            }
+            pending.push(chunk);
+            if (!(await ensureRelease())) {
+              yield blockedFinish(blockedReason ?? "gate_blocked");
+              finishInteraction("gate_blocked");
+              return;
+            }
+            for (const pendingChunk of pending) yield pendingChunk;
+            pending.length = 0;
+            continue;
+          }
+          pending.push(chunk);
+        }
+      } catch (error) {
+        if (signal?.aborted) {
+          finishInteraction("aborted");
+          return;
+        }
+        const reason = typeof error?.code === "string" && error.code ? error.code : "upstream_failed";
+        safeLog({ action: "stop", status: "blocked", reason, phase: "error", scope: "text" });
+        yield blockedFinish(reason);
+        finishInteraction("upstream_failed");
+        return;
+      }
+
+      // Delta-only streams may omit block-end and finish: check remaining
+      // open blocks before releasing anything to the host.
+      for (const block of blocks.values()) {
+        if (checked.get(blockKey(block)) === blockSignature(block)) continue;
+        const phase = block.type === "text" ? "text_end"
+          : (block.type === "thinking" ? "thinking_end" : "toolcall_end");
+        const scope = block.type === "text" ? "text"
+          : (block.type === "thinking" ? "thinking" : "tool");
+        if (!(await applyBlock(block, phase, scope))) {
+          yield blockedFinish(blockedReason ?? "blocked");
+          finishInteraction("blocked");
+          return;
+        }
+      }
+      if (!(await ensureRelease())) {
+        yield blockedFinish(blockedReason ?? "gate_blocked");
+        finishInteraction("gate_blocked");
+        return;
+      }
+      for (const pendingChunk of pending) yield pendingChunk;
+      pending.length = 0;
+      finishInteraction("finished");
+    }
+
+    return run();
+  };
+}
+
+export default createDshStreamFilter;

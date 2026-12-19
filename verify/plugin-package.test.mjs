@@ -57,9 +57,16 @@ test("package and plugin manifests declare a versioned dual-host plugin", () => 
     "breaker",
   ]);
 
+  assert.equal(manifest.hosts.dsh.extension, "./plugin/dsh.mjs");
+  assert.equal(manifest.hosts.dsh.enforceHook, "./adapters/dsh-production-enforce.mjs");
+  assert.equal(manifest.hosts.dsh.runtimeContract, "./adapters/host-runtime-contract.mjs");
   for (const host of Object.values(manifest.hosts)) {
     assert.ok(existsSync(join(REPO, host.extension)), `${host.extension} exists`);
-    assert.ok(existsSync(join(REPO, host.enforceWrapper)), `${host.enforceWrapper} exists`);
+    if (host.enforceWrapper) {
+      assert.ok(existsSync(join(REPO, host.enforceWrapper)), `${host.enforceWrapper} exists`);
+    } else {
+      assert.ok(existsSync(join(REPO, host.enforceHook)), `${host.enforceHook} exists`);
+    }
     assert.ok(existsSync(join(REPO, host.runtimeContract)), `${host.runtimeContract} exists`);
   }
   for (const capability of Object.values(manifest.capabilities)) {

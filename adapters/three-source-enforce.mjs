@@ -290,6 +290,102 @@ function ttsrDigestFieldsFor(entries, meta) {
   };
 }
 
+function dshMessageText(message) {
+  if (typeof message?.content === "string") return message.content;
+  if (!Array.isArray(message?.content)) return "";
+  return message.content
+    .filter((block) => block && block.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("\n");
+}
+
+function dshHeadingPath(value) {
+  return String(value ?? "")
+    .replace(/\s+on host\s+"[^"]+"\s*$/u, "")
+    .trim();
+}
+
+function extractDshAgentInstructionFiles(messages) {
+  const files = new Map();
+  if (!Array.isArray(messages)) return [];
+  for (const message of messages) {
+    // Only DSH's trusted instruction injection may define rules. A plain user
+    // message that copies the same prose must never become a rule source.
+    if (!message || message.role !== "user") continue;
+    if (message.source?.kind !== "agent-instructions" ||
+        message.source?.form !== "instructions") continue;
+    const text = dshMessageText(message)
+      .trim()
+      .replace(/^\s*<system-reminder>\s*/u, "")
+      .replace(/\s*<\/system-reminder>\s*$/u, "");
+    if (!text) continue;
+    const heading = /(?:^|\n)((?:(?:Updated |Additional )?[Ii]nstructions from: ))([^\n]+)\n/gu;
+    const events = [];
+    let match;
+    while ((match = heading.exec(text)) !== null) {
+      events.push({
+        type: "section",
+        kind: match[1].trim(),
+        path: dshHeadingPath(match[2]),
+        index: match.index,
+        bodyStart: heading.lastIndex,
+      });
+    }
+    const removed = /(?:^|\n)Instructions removed:\s*([^\n]+)/gu;
+    while ((match = removed.exec(text)) !== null) {
+      events.push({ type: "remove", path: dshHeadingPath(match[1]), index: match.index });
+    }
+    events.sort((a, b) => a.index - b.index);
+    for (let index = 0; index < events.length; index += 1) {
+      const head = events[index];
+      if (head.type === "remove") {
+        if (head.path) files.delete(head.path);
+        continue;
+      }
+      if (!head.path) continue;
+      const next = events.slice(index + 1).find((event) => event.type === "section");
+      const nextIndex = next ? next.index : text.length;
+      let body = text.slice(head.bodyStart, nextIndex)
+        .replace(/^\r?\n+/u, "")
+        .replace(/\r?\n+$/u, "");
+      const kind = head.kind.toLowerCase();
+      if (kind === "additional instructions from:") {
+        const separator = body.indexOf("\n\n");
+        if (separator > 0 && body.slice(0, separator).includes("Use them as guidance")) {
+          body = body.slice(separator + 2);
+        }
+      } else if (kind === "updated instructions from:") {
+        const separator = body.indexOf("\n\n");
+        if (separator > 0 && body.slice(0, separator).includes("This file changed after it was loaded")) {
+          body = body.slice(separator + 2);
+        }
+      }
+      body = body.trim();
+      if (!body) {
+        files.delete(head.path);
+        continue;
+      }
+      const contentHash = sha256HexText(body);
+      files.set(head.path, {
+        path: head.path,
+        content: body,
+        scope: ["text", "tool", "thinking"],
+        text_hash: `sha256:${contentHash}`,
+        metadata: {
+          dsh_agent_instructions: {
+            kind: head.kind.replace(/:$/u, ""),
+            source_kind: "agent-instructions",
+            source_form: "instructions",
+            content_sha256: contentHash,
+            path: head.path,
+          },
+        },
+      });
+    }
+  }
+  return [...files.values()];
+}
+
 function countSources(entries) {
   const counts = { agents_md: 0, magpie_memory: 0, ttsr: 0, other: 0 };
   for (const entry of entries) {
@@ -372,6 +468,88 @@ export function buildProductionThreeSourceSnapshotInput({
       meta.memory_catalog_source = "test_empty";
     }
     input.snapshotMeta = meta;
+    return input;
+  }
+
+  if (host === "dsh") {
+    const dshPrompt = typeof ctx.systemPrompt === "string"
+      ? ctx.systemPrompt
+      : (Array.isArray(ctx.messages)
+        ? ctx.messages
+          .filter((message) => message && message.role === "system")
+          .map((message) => {
+            if (typeof message.content === "string") return message.content;
+            if (!Array.isArray(message.content)) return "";
+            return message.content
+              .filter((block) => block && block.type === "text" && typeof block.text === "string")
+              .map((block) => block.text)
+              .join("");
+          })
+          .join("\n")
+        : "");
+    const explicitFiles = Array.isArray(ctx.contextFiles) ? ctx.contextFiles : null;
+    const dshInstructionFiles = explicitFiles
+      ? []
+      : extractDshAgentInstructionFiles(ctx.messages);
+    const promptFiles = explicitFiles ?? extractContextFilesFromSystemPrompt(dshPrompt);
+    const contextFiles = explicitFiles ?? [...dshInstructionFiles, ...promptFiles];
+    const contextFilesSource = explicitFiles
+      ? "context.contextFiles"
+      : (dshInstructionFiles.length > 0
+        ? "dsh_agent_instructions"
+        : "context.systemPrompt");
+    let ttsrRules = [];
+    let ttsrStatus = "unavailable";
+    let ttsrReason = resolvedTtsrRulesReason ?? "dsh_ttsr_rules_unavailable";
+    let ttsrSource = "dsh_wrap_resolvedTtsrRules";
+    if (Array.isArray(resolvedTtsrRules) && resolvedTtsrRules.length > 0) {
+      ttsrRules = resolvedTtsrRules;
+      ttsrStatus = resolvedTtsrRulesStatus ?? "provided";
+      ttsrReason = ttsrReason === "dsh_ttsr_rules_unavailable" ? null : ttsrReason;
+      if (ttsrStatus === "provided") ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules);
+    } else if (typeof ttsrRulesLoader === "function") {
+      try {
+        const loaded = ttsrRulesLoader({ cwd: snapshotCwd, home, env });
+        if (loaded?.status === "ok" && Array.isArray(loaded.rules)) {
+          ttsrRules = loaded.rules;
+          ttsrStatus = "provided";
+          ttsrReason = null;
+        } else {
+          ttsrReason = loaded?.reason ?? "dsh_ttsr_rules_unavailable";
+        }
+      } catch (error) {
+        ttsrReason = safeErrorCode(error);
+      }
+      ttsrSource = "injected_ttsr_loader";
+    }
+    const contextReadable = contextFiles.length > 0 || dshPrompt.trim().length > 0;
+    const sourceCompleteness = contextReadable
+      ? (ttsrStatus === "provided" ? "complete" : "incomplete")
+      : (ttsrRules.length > 0 ? "incomplete" : "unavailable");
+    const memoryMode = env?.[THREE_SOURCE_MEMORY_MODE_ENV] === "empty" ? "empty" : "coordinator_default";
+    const input = {
+      host: "dsh",
+      cwd: snapshotCwd,
+      contextFiles,
+      resolvedTtsrRules: ttsrRules,
+      publishedMemoryEntries: [],
+      extraEntries: [],
+      includeMemoryCatalog: true,
+      signal,
+      snapshotMeta: {
+        origin: "dsh_context_messages",
+        context_files_source: contextFilesSource,
+        context_files_count: contextFiles.length,
+        resolved_ttsr_rules_status: ttsrStatus,
+        resolved_ttsr_rules_source: ttsrSource,
+        ...(ttsrReason ? { resolved_ttsr_rules_reason: ttsrReason } : {}),
+        memory_catalog_source: memoryMode,
+        source_completeness: sourceCompleteness,
+      },
+    };
+    if (memoryMode === "empty") {
+      input.memoryCatalog = { ...emptyMemoryCatalog(), preserve_published: false };
+    }
     return input;
   }
 
@@ -563,6 +741,7 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
         input?.snapshotMeta?.resolved_ttsr_rules_status ?? "unknown",
       memory_catalog_status: memoryStatus,
       memory_catalog_reason: memoryReason,
+      memory_catalog_source: meta.memory_catalog_source ?? null,
       contracted_count: contractedCount,
       recall_only_count: recallOnlyCount,
       planned_rule_count: entries.length,
@@ -618,7 +797,7 @@ async function markBomPreflightFact({
     const toolName = typeof toolNameRaw === "string" ? toolNameRaw.trim().toLowerCase() : "";
     if (toolName !== "write") return;
     if (typeof verifyNativeWrite !== "function") return;
-    const native = await verifyNativeWrite();
+    const native = await verifyNativeWrite({ input, cwd, toolName });
     if (signal?.aborted) return;
     if (!native?.ok) return;
     const args = input?.toolArgs ??

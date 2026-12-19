@@ -3,7 +3,7 @@
   "name": "supervisor-pi-omp-plugin",
   "version": "1.0.0",
   "private": true,
-  "description": "Versionable Pi/OMP plugin release package for the local supervisor: runtime package probing and capability validation, optional compatibility overrides, three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
+  "description": "Versionable Pi/OMP/DSH plugin release package for the local supervisor: runtime package probing and capability validation, optional compatibility overrides, three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
   "runtimeValidation": {
     "mode": "runtime_probe_capability",
     "checks": ["package_name", "version_format", "required_files", "sdk_anchor", "write_definition_hash"],
@@ -34,6 +34,17 @@
       "projectAllowlistEnv": "SUPERVISOR_OMP_ENFORCE_PROJECTS",
       "logEnv": "SUPERVISOR_OMP_ENFORCE_LOG_PATH",
       "statePathEnv": "SUPERVISOR_OMP_ENFORCE_STATE_PATH"
+    },
+    "dsh": {
+      "extension": "./plugin/dsh.mjs",
+      "enforceHook": "./adapters/dsh-production-enforce.mjs",
+      "runtimeContract": "./adapters/host-runtime-contract.mjs",
+      "capabilityProbe": "host_context",
+      "packageRootEnv": "SUPERVISOR_DSH_PACKAGE_ROOT",
+      "hostVersionEnv": "SUPERVISOR_DSH_HOST_VERSION",
+      "projectAllowlistEnv": "SUPERVISOR_DSH_ENFORCE_PROJECTS",
+      "logEnv": "SUPERVISOR_DSH_ENFORCE_LOG_PATH",
+      "statePathEnv": "SUPERVISOR_DSH_ENFORCE_STATE_PATH"
     }
   },
   "capabilities": {
@@ -73,7 +84,8 @@
     ],
     "hostRuntimeState": [
       "SUPERVISOR_PI_ENFORCE_STATE_PATH",
-      "SUPERVISOR_OMP_ENFORCE_STATE_PATH"
+      "SUPERVISOR_OMP_ENFORCE_STATE_PATH",
+      "SUPERVISOR_DSH_ENFORCE_STATE_PATH"
     ],
     "hostRuntimeRollback": {
       "name": "SUPERVISOR_HOST_ROLLBACK",

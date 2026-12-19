@@ -31,6 +31,14 @@ const OMP_DEFAULT_LAYOUT = Object.freeze({
   sdkAnchor: OMP_NATIVE_WRITE_SDK_ANCHOR,
 });
 
+// DSH is an installed desktop host: its runtime is validated through the
+// injected host context rather than by assuming a Node package directory.
+const DSH_DEFAULT_LAYOUT = Object.freeze({
+  files: Object.freeze({}),
+  sdkMarker: null,
+  sdkAnchor: null,
+});
+
 // Optional overrides keyed by actual package version for path/anchor differences.
 // Unknown versions use the default layout; this table is never an allowlist.
 export const HOST_VERSION_COMPATIBILITY = Object.freeze({
@@ -77,6 +85,15 @@ export const HOST_RUNTIME_CONTRACTS = Object.freeze({
     defaultLayout: OMP_DEFAULT_LAYOUT,
     writeDefinitionSha256: null,
   }),
+  dsh: Object.freeze({
+    host: "dsh",
+    packageName: "deepseek-harness",
+    packageRootEnv: "SUPERVISOR_DSH_PACKAGE_ROOT",
+    defaultPackageRoot: null,
+    defaultLayout: DSH_DEFAULT_LAYOUT,
+    writeDefinitionSha256: null,
+    capabilityProbe: "host_context",
+  }),
 });
 
 export function getHostRuntimeContract(host) {
@@ -100,6 +117,47 @@ export function resolveHostPackageRoot(
 
 export function readHostPackageManifest(packageRoot) {
   return JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf8"));
+}
+
+export function validateDshHostCapabilities({
+  ctx = null,
+  env = process.env,
+  version = null,
+} = {}) {
+  const base = {
+    host: "dsh",
+    packageName: "deepseek-harness",
+    packageRoot: "dsh-host-context",
+  };
+  const resolvedVersion = typeof version === "string" && version.trim()
+    ? version.trim()
+    : (typeof env?.SUPERVISOR_DSH_HOST_VERSION === "string" && env.SUPERVISOR_DSH_HOST_VERSION.trim()
+      ? env.SUPERVISOR_DSH_HOST_VERSION.trim()
+      : "unavailable");
+  const capabilities = {
+    events: typeof ctx?.on === "function",
+    llm: Boolean(ctx?.llm || typeof ctx?.get === "function"),
+    tools: Boolean(ctx?.tools || typeof ctx?.get === "function"),
+    agents: Boolean(ctx?.agents || typeof ctx?.get === "function"),
+  };
+  if (!capabilities.events || !capabilities.llm || !capabilities.tools) {
+    return {
+      ok: false,
+      ...base,
+      version: resolvedVersion,
+      layout: null,
+      reason: "dsh_host_capability_missing",
+      capabilities,
+    };
+  }
+  return {
+    ok: true,
+    ...base,
+    version: resolvedVersion,
+    layout: null,
+    reason: null,
+    capabilities,
+  };
 }
 
 export function resolveHostLayout(host, version) {

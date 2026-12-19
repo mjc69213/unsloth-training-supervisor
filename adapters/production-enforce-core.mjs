@@ -53,7 +53,7 @@ const RECEIPT_SAFE_FIELDS = Object.freeze([
   "contracted_count", "recall_only_count", "recall_only_candidate_hashes",
   "recall_candidate_count", "recall_only_candidate_count", "contract_rejected_count",
   "contract_unknown_count", "rule_contract_hash", "memory_catalog_status",
-  "memory_catalog_reason", "resolved_ttsr_rules_status", "context_files_count",
+  "memory_catalog_reason", "memory_catalog_source", "resolved_ttsr_rules_status", "context_files_count",
   "vacuum_kind", "incomplete", "remaining_rules",
   "planned_pages", "attempted_pages", "page_limit", "plan_complete",
   "attempted_complete", "empty", "true_vacuum",
@@ -61,6 +61,7 @@ const RECEIPT_SAFE_FIELDS = Object.freeze([
   "deterministic_coverage", "deterministic_covered_count",
   "deterministic_uncovered_count", "deterministic_uncovered_rule_ids",
   "deterministic_check_failed", "deterministic_only", "deterministic_fallback",
+  "deterministic_precheck",
   "deterministic_source", "deterministic_evaluator_available",
   "original_status", "original_reason", "unstructured_prose_policy",
   "unstructured_unverified", "pilot_fallback_allowed", "timed_out",
@@ -485,6 +486,7 @@ export function createProductionEnforceHook({
   ttsrRulesLoader = null,
   memoryCatalogProvider = undefined,
   gate = null,
+  onCoordinator = null,
 } = {}) {
   const project = normalizeProjectPath(cwd);
   const projectId = project ? sha256Hex(project).slice(0, 16) : "unavailable";
@@ -529,6 +531,15 @@ export function createProductionEnforceHook({
       try { activeGate.observeEvent(event, payload, meta); } catch { /* ignore */ }
     }
     receiptWriter.emit(event, payload, meta);
+  }
+
+  function publishCoordinator(coordinator, snapshot, mode, context) {
+    if (typeof onCoordinator !== "function") return;
+    try {
+      onCoordinator({ coordinator, snapshot, mode, context });
+    } catch {
+      // Observer callbacks must never affect enforcement.
+    }
   }
 
   function failOpen(reason, errorCode) {
@@ -643,10 +654,12 @@ export function createProductionEnforceHook({
         const coordinator = threeSource.requestCoordinator(snapshotPromise, {
           verifyNativeWrite,
         });
+        publishCoordinator(coordinator, null, THREE_SOURCE_MODE, context);
         filter = makeStreamFilter({
           upstreamFactory,
           coordinator,
           maxRetries: 1,
+          log: safeLog,
           ...(activeGate ? { gate: activeGate } : {}),
         });
       } catch (error) {
@@ -667,11 +680,13 @@ export function createProductionEnforceHook({
           return upstreamFactory(model, context, options);
         }
         markGitSnapshotReady(git);
+        publishCoordinator(git.coordinator, git.snapshot, "git_tool_only", context);
         filter = makeStreamFilter({
           upstreamFactory,
           coordinator: git.coordinator,
           snapshot: git.snapshot,
           maxRetries: 1,
+          log: safeLog,
           ...(activeGate ? { gate: activeGate } : {}),
         });
       } catch (error) {
@@ -734,6 +749,7 @@ export function createProductionEnforceHook({
       return upstreamFactory(upstreamModel, prepared.context, upstreamOptions);
     };
 
+    publishCoordinator(coordinator, git.snapshot, "on_demand_bom_pilot", context);
     let filter;
     try {
       filter = makeStreamFilter({
@@ -741,6 +757,7 @@ export function createProductionEnforceHook({
         coordinator,
         snapshot: git.snapshot,
         maxRetries: 1,
+        log: safeLog,
         fallback: {
           context,
           isActive: () => attempt.state.applied === true,

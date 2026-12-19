@@ -1,6 +1,6 @@
-# Supervisor Pi/OMP 插件包
+# Supervisor Pi/OMP/DSH 插件包
 
-本地监督器的带版本双宿主发布包。它把现有实现打包发布，而不是再新增一套规则引擎：
+本地监督器的带版本多宿主发布包。它把现有实现打包发布，而不是再新增一套规则引擎：
 
 - **三类规则源**：`adapters/three-source-enforce.mjs`
 - **4B 优先的流式优先级**：`adapters/semantic-stream-coordinator.mjs`
@@ -8,9 +8,10 @@
 - **确定性兜底**：只有在超时、模型报错、截止时间/预算耗尽或熔断器打开后，
   协调器才会调用 `checkDeterministic`；正常检查点仍走 4B 模型优先路径。
 - **宿主强制执行钩子**：`adapters/production-enforce-core.mjs`、
-  `adapters/pi-production-enforce.mjs`、`adapters/omp-production-enforce.mjs`
-- **观察者扩展入口**：通过 `plugin/pi.mjs` 和 `plugin/omp.mjs` 接入
-  `adapters/shadow-observer.mjs`
+  `adapters/pi-production-enforce.mjs`、`adapters/omp-production-enforce.mjs`、
+  `adapters/dsh-production-enforce.mjs`
+- **观察者扩展入口**：通过 `plugin/pi.mjs`、`plugin/omp.mjs` 和 `plugin/dsh.mjs`
+  接入 `adapters/shadow-observer.mjs`
 
 本包保持 `private: true` 并在本地构建；它不会初始化 Git，也不会发布到软件包仓库。
 
@@ -20,6 +21,8 @@
 | --- | --- |
 | `package.json` / `plugin-manifest.json` | 发布清单：名称、版本、宿主入口、能力、环境变量契约 |
 | `plugin/pi.mjs`、`plugin/omp.mjs` | 官方扩展入口包装（`pi.extensions` / `omp.extensions`） |
+| `plugin/dsh.mjs`、`plugin/dsh.patch.yml` | DSH Host ESM 插件入口与 bundle patch |
+| `adapters/dsh-production-enforce.mjs`、`adapters/dsh-stream-filter.mjs` | DSH `llm/stream` 与工具前置钩子适配 |
 | `plugin/index.mjs` | 供工具使用的清单加载导出 |
 | `bin/supervisor-pi.mjs` | 版本锁定的 Pi CLI 强制执行包装器 |
 | `bin/supervisor-omp.mjs` | 版本锁定的 OMP CLI 强制执行包装器 |
@@ -71,6 +74,24 @@
   `.omp-19.7.0` 目录树不存在时，可用 `SUPERVISOR_OMP_PACKAGE_ROOT` 指向另一个
   满足能力契约的 OMP 包根目录。
 
+### DSH
+
+- 正式 Host ESM 插件入口：`./plugin/dsh.mjs`，随 `package.json` 的
+  `dsh.bundle.patch` 指向 `./plugin/dsh.patch.yml`。它注册 DSH Cordis 的
+  `llm/stream`、`tools/pre-execute`、`tools/post-execute`，复用
+  `createProductionEnforceHook`、`createSemanticStreamCoordinator`、
+  `createThreeSourceRuntime` 与 `createHostRuntimeGate`。
+- DSH 的能力校验基于传入的宿主 `ctx`（事件、LLM 与工具服务），不假定 Pi/OMP
+  package root，也不伪造会话、请求或版本 ID。无法解析工作区、规则源或快照时
+  保持 fail-closed；`tools/pre-execute` 的阻断不会执行工具函数。
+- 配置项：
+  ```sh
+  SUPERVISOR_DSH_ENFORCE_PROJECTS=D:/path/to/project
+  SUPERVISOR_DSH_ENFORCE_LOG_PATH=D:/path/to/dsh-production-enforce.jsonl
+  SUPERVISOR_DSH_ENFORCE_STATE_PATH=D:/path/to/dsh-production-enforce.state.json
+  SUPERVISOR_DSH_HOST_VERSION=0.3.0-rc.4
+  ```
+
 ## 配置
 
 强制执行默认关闭。仅对显式指定的项目路径启用（绝对路径，或与宿主规范化后的
@@ -91,6 +112,12 @@ SUPERVISOR_OMP_ENFORCE_PROJECTS=D:/path/to/project
 SUPERVISOR_OMP_PACKAGE_ROOT=D:/path/to/pi-coding-agent-19.7.0
 SUPERVISOR_OMP_ENFORCE_LOG_PATH=D:/path/to/omp-production-enforce.jsonl
 SUPERVISOR_OMP_ENFORCE_STATE_PATH=D:/path/to/omp-production-enforce.state.json
+
+# DSH
+SUPERVISOR_DSH_ENFORCE_PROJECTS=D:/path/to/project
+SUPERVISOR_DSH_ENFORCE_LOG_PATH=D:/path/to/dsh-production-enforce.jsonl
+SUPERVISOR_DSH_ENFORCE_STATE_PATH=D:/path/to/dsh-production-enforce.state.json
+SUPERVISOR_DSH_HOST_VERSION=0.3.0-rc.4
 
 # Host runtime gate / rollback
 SUPERVISOR_HOST_ROLLBACK=1
