@@ -36,6 +36,7 @@ import { buildPiSnapshotInput } from "./pi-semantic-coordinator.mjs";
 import { createMagpieMemoryCatalogProvider } from "./magpie-memory-catalog.mjs";
 import { loadOmpHostTtsrRules } from "../src/ttsr-rules-source.mjs";
 import { buildRuleIndex } from "../src/output-review.mjs";
+import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
 
 export const THREE_SOURCE_ENFORCE_ENV = "SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE";
 export const THREE_SOURCE_OPT_IN_VALUE = "1";
@@ -46,6 +47,33 @@ export const THREE_SOURCE_MAX_PAGES = 512;
 
 function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function snapshotLogMeta(context, host, sessionId) {
+  const ctx = isPlainObject(context) ? context : {};
+  const meta = {
+    stage: "snapshot",
+    kind: "snapshot",
+    session_id: sessionId,
+  };
+  for (const [key, camel] of [
+    ["prompt_id", "promptId"],
+    ["interaction_id", "interactionId"],
+    ["turn_id", "turnId"],
+    ["request_id", "requestId"],
+  ]) {
+    const value = ctx[camel] ?? ctx[key];
+    if (typeof value === "string" && value.trim()) meta[key] = value.trim();
+  }
+  if (typeof ctx.requestHash === "string" && ctx.requestHash) {
+    meta.request_hash = ctx.requestHash;
+  }
+  const reviewTurnId = stableInteractionTurnId(ctx, host, { deterministicOnly: true });
+  if (reviewTurnId) {
+    meta.review_turn_id = reviewTurnId;
+    meta.interaction_key = `turn:${reviewTurnId}`;
+  }
+  return meta;
 }
 
 function safeErrorCode(error) {
@@ -455,7 +483,9 @@ function adaptMemoryToolAdvisory(snapshot, host) {
 
 export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
   log = () => {},
+  meta = {},
 } = {}) {
+  const logMeta = isPlainObject(meta) ? meta : {};
   try {
     if (!coordinator || typeof coordinator.prepareSnapshot !== "function") {
       const metrics = {
@@ -475,7 +505,7 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
         status: "unavailable",
         reason: "prepare_snapshot_unavailable",
         ...metrics,
-      });
+      }, logMeta);
       return metrics;
     }
     const snapshot = adaptMemoryToolAdvisory(await coordinator.prepareSnapshot(input), input?.host);
@@ -547,7 +577,7 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
           : (trueVacuum ? "empty"
             : (sourceCompleteness === "unavailable" ? "unavailable" : "incomplete"))),
       ...metrics,
-    });
+    }, logMeta);
     return { ...metrics, snapshot };
   } catch (error) {
     const metrics = {
@@ -567,7 +597,7 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
       action: "allow",
       status: "failed",
       ...metrics,
-    });
+    }, logMeta);
     return metrics;
   }
 }
@@ -676,10 +706,11 @@ export function createThreeSourceRuntime({
     : (env?.[THREE_SOURCE_MEMORY_MODE_ENV] === "empty"
       ? async () => emptyMemoryCatalog()
       : createMagpieMemoryCatalogProvider({ host, cwd, env }));
+  const resolvedSessionId = sessionId ?? `${host}-three-source-semantic`;
   const coordinator = createSemanticStreamCoordinator({
     host,
     cwd,
-    sessionId: sessionId ?? `${host}-three-source-semantic`,
+    sessionId: resolvedSessionId,
     matcher,
     memoryCatalogProvider: memoryCatalogProviderResolved,
     ruleContracts: undefined,
@@ -699,6 +730,7 @@ export function createThreeSourceRuntime({
     resolvedTtsrRulesReason = undefined,
     signal = undefined,
   } = {}) {
+    const logMeta = snapshotLogMeta(context, host, resolvedSessionId);
     let input;
     try {
       input = buildProductionThreeSourceSnapshotInput({
@@ -722,7 +754,7 @@ export function createThreeSourceRuntime({
         source_completeness: "unavailable",
         memory_catalog_status: "unavailable",
         memory_catalog_reason: "snapshot_input_failed",
-      });
+      }, logMeta);
       return Promise.resolve({
         ok: false,
         reason: "snapshot_input_failed",
@@ -730,7 +762,10 @@ export function createThreeSourceRuntime({
         empty: false,
       });
     }
-    return prepareProductionThreeSourceSnapshot(coordinator, input, { log: logSafe });
+    return prepareProductionThreeSourceSnapshot(coordinator, input, {
+      log: logSafe,
+      meta: logMeta,
+    });
   }
 
   function allowDecision(reason, extra = {}) {

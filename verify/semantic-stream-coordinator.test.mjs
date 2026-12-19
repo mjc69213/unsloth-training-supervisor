@@ -2,6 +2,10 @@
 // No network, no Magpie CLI, no real 4B/Gateway calls.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createReceiptWriter } from "../adapters/production-enforce-core.mjs";
 import {
   createSemanticStreamCoordinator,
   extractContextFilesFromSystemPrompt,
@@ -207,6 +211,157 @@ test("first hit retries once, second hit stops within same interaction, other in
   assert.equal(serializedLogs.includes("SECRET_RULE_BODY_DO_NOT_LOG"), false);
   assert.equal(serializedLogs.includes("SECRET_ASSISTANT_QUOTE"), false);
   assert.equal(serializedLogs.includes(violation.reminder), false);
+});
+
+test("production receipt writer correlates interaction events and keeps only safe allowlisted fields", () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-receipt-"));
+  const logPath = join(dir, "receipt.jsonl");
+  try {
+    const writer = createReceiptWriter({
+      enabled: true,
+      logPath,
+      projectId: "project-safe",
+      host: "omp",
+    });
+    writer.emit("rule_snapshot", {
+      action: "allow",
+      status: "ready",
+      reason: "ok",
+      interaction_key: "turn:rt-1",
+      review_turn_id: "rt-1",
+      session_id: "omp-production-enforce",
+      prompt_id: "prompt-1",
+      interaction_id: "interaction-1",
+      turn_id: "turn-1",
+      request_hash: "a".repeat(64),
+      catalog_hash: "hash-catalog",
+      stage: "snapshot",
+      kind: "snapshot",
+    });
+    writer.emit("semantic_stream", {
+      action: "retry",
+      status: "violation",
+      reason: "violation_detected",
+      attempt: 1,
+      is_retry: false,
+      phase: "text_end",
+      scope: "text",
+      stage: "check",
+      interaction_key: "turn:rt-1",
+      review_turn_id: "rt-1",
+      session_id: "omp-production-enforce",
+      prompt_id: "prompt-1",
+      interaction_id: "interaction-1",
+      turn_id: "turn-1",
+      request_hash: "a".repeat(64),
+      catalog_hash: "hash-catalog",
+      model_calls: 1,
+      pages_checked: 1,
+      pages_total: 2,
+      deterministic_fallback: false,
+      unstructured_unverified: false,
+      deterministic_uncovered_count: 0,
+      deterministic_uncovered_rule_ids: ["rule-a"],
+      raw_text: "SECRET_TEXT",
+      request: "SECRET_REQUEST",
+      rule_text: "SECRET_RULE_BODY",
+      command: "git reset --hard",
+      cwd: "C:/secret/cwd",
+      toolArgs: { command: "secret-args" },
+      reminder: "SECRET_REMINDER",
+      stack: "Error: SECRET_STACK",
+    });
+    writer.emit("semantic_stream", {
+      action: "stop",
+      status: "violation",
+      reason: "correction_limit_exceeded",
+      attempt: 2,
+      is_retry: true,
+      phase: "text_end",
+      scope: "text",
+      interaction_key: "turn:rt-1",
+      review_turn_id: "rt-1",
+      session_id: "omp-production-enforce",
+      request_hash: "a".repeat(64),
+      deterministic_fallback: true,
+      unstructured_unverified: true,
+      deterministic_uncovered_count: 1,
+      deterministic_uncovered_rule_ids: ["rule-a", "rule-b"],
+    });
+    writer.emit("semantic_stream", {
+      action: "allow",
+      status: "finished",
+      reason: "finished",
+    });
+
+    const logText = readFileSync(logPath, "utf8");
+    const records = logText.trim().split(/\r?\n/u).map((line) => JSON.parse(line));
+    assert.equal(records.length, 4);
+    assert.deepEqual(records.map((record) => record.seq), [1, 2, 3, 4]);
+    assert.equal(new Set(records.map((record) => record.event_id)).size, 4);
+    for (const record of records) {
+      assert.equal(record.schema_version, "1.0");
+      assert.match(record.event_id, /^evt\.[0-9a-f]{12}\.\d+$/u);
+      assert.equal(record.host, "omp");
+      assert.equal(record.project_id, "project-safe");
+    }
+    const [snapshot, retry, stop, finished] = records;
+    assert.equal(snapshot.parent_event_id, null);
+    assert.equal(retry.parent_event_id, snapshot.event_id);
+    assert.equal(stop.parent_event_id, retry.event_id);
+    assert.equal(finished.parent_event_id, null);
+    assert.equal(snapshot.kind, "snapshot");
+    assert.equal(retry.kind, "retry");
+    assert.equal(stop.kind, "stop");
+    assert.equal(finished.kind, "finished");
+    assert.equal(retry.stage, "check");
+    assert.equal(finished.stage, "decision");
+    for (const record of [snapshot, retry, stop]) {
+      assert.equal(record.interaction_key, "turn:rt-1");
+      assert.equal(record.review_turn_id, "rt-1");
+      assert.equal(record.session_id, "omp-production-enforce");
+    }
+    assert.equal(snapshot.prompt_id, "prompt-1");
+    assert.equal(snapshot.interaction_id, "interaction-1");
+    assert.equal(snapshot.turn_id, "turn-1");
+    assert.equal(snapshot.catalog_hash, "hash-catalog");
+    assert.equal(retry.attempt, 1);
+    assert.equal(retry.is_retry, false);
+    assert.equal(retry.phase, "text_end");
+    assert.equal(retry.model_calls, 1);
+    assert.equal(retry.pages_checked, 1);
+    assert.equal(retry.pages_total, 2);
+    assert.equal(retry.deterministic_fallback, false);
+    assert.equal(retry.unstructured_unverified, false);
+    assert.equal(retry.deterministic_uncovered_count, 0);
+    assert.deepEqual(retry.deterministic_uncovered_rule_ids, ["rule-a"]);
+    assert.equal(stop.attempt, 2);
+    assert.equal(stop.is_retry, true);
+    assert.equal(stop.phase, "text_end");
+    for (const key of [
+      "raw_text", "request", "rule_text", "command", "cwd", "toolArgs",
+      "reminder", "stack",
+    ]) {
+      assert.equal(Object.hasOwn(snapshot, key), false);
+      assert.equal(Object.hasOwn(retry, key), false);
+      assert.equal(Object.hasOwn(stop, key), false);
+    }
+    for (const secret of [
+      "SECRET_TEXT", "SECRET_REQUEST", "SECRET_RULE_BODY", "git reset --hard",
+      "C:/secret/cwd", "secret-args", "SECRET_REMINDER", "SECRET_STACK",
+    ]) {
+      assert.equal(logText.includes(secret), false);
+    }
+    for (const key of [
+      "session_id", "prompt_id", "interaction_id", "turn_id", "request_id",
+      "request_hash", "interaction_key",
+    ]) {
+      assert.equal(Object.hasOwn(finished, key), false, `fabricated ${key}`);
+    }
+    assert.equal(finished.review_turn_id, null);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("one interaction budget covers all deltas and does not reset; a new interaction gets its own budget", async () => {
@@ -936,6 +1091,40 @@ test("model timeout with uncovered semantic prose is explicitly fail-closed by d
   assert.equal(entry.payload.deterministic_fallback, true);
   assert.equal(entry.payload.unstructured_prose_policy, "fail_closed");
   assert.equal(entry.payload.unstructured_unverified, true);
+});
+
+test("clean model outcome carrying uncovered mandatory rules is fail-closed by default", async () => {
+  let deterministicCalls = 0;
+  const matcher = async () => ({
+    status: "clean",
+    reason: "no_match_full_coverage",
+    deterministic_uncovered_count: 1,
+    deterministic_uncovered_rule_ids: ["rule-prose"],
+    model_calls: 1,
+  });
+  matcher.checkDeterministic = async () => {
+    deterministicCalls += 1;
+    return {
+      status: "clean",
+      reason: "no_deterministic_match",
+      deterministic_uncovered_count: 1,
+      deterministic_uncovered_rule_ids: ["rule-prose"],
+      model_calls: 0,
+    };
+  };
+  const coordinator = makeCoordinator(matcher, { budgetMs: 1000 });
+  await coordinator.prepareSnapshot(emptySnapshot);
+  const decision = await coordinator.checkCheckpoint({
+    text: "prose fragment",
+    scope: "text",
+    context: { promptId: "p-clean-uncovered", interactionId: "i-clean-uncovered" },
+  });
+  assert.equal(decision.action, "stop");
+  assert.equal(decision.status, "incomplete");
+  assert.equal(decision.reason, "unstructured_rules_unverified");
+  assert.equal(decision.incomplete, true);
+  assert.deepEqual(decision.ruleIds, ["rule-prose"]);
+  assert.equal(deterministicCalls, 1);
 });
 
 test("degrade prose policy marks timeout fallback unverified without caching it as a reusable allow", async () => {

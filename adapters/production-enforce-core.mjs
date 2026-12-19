@@ -7,7 +7,7 @@
 // verification and stream-filter factory.
 
 import { appendFileSync, mkdirSync } from "node:fs";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { dirname, resolve } from "node:path";
 import {
   PRODUCTION_BYPASS_CONTRACT_REGISTRY,
@@ -36,11 +36,15 @@ export const ENFORCE_MODE = "production_enforce_opt_in";
 export const ENFORCE_RECEIPT_STRING_MAX = 120;
 
 const RECEIPT_SAFE_FIELDS = Object.freeze([
-  "action", "status", "attempt", "review_turn_id", "confirmed_candidate_id",
+  "schema_version", "event_id", "parent_event_id", "seq", "sequence",
+  "action", "status", "attempt", "is_retry", "review_turn_id",
+  "confirmed_candidate_id", "interaction_key", "interaction_id", "session_id",
+  "turn_id", "prompt_id", "request_hash", "request_id",
+  "stage", "kind", "phase", "scope", "is_final",
   "model_calls", "latency_ms", "reason", "error_code", "tool_call_id_hash",
   "rule_ids", "fragment_sha256", "catalog_hash", "pages_checked", "pages_total",
-  "correction_count", "breaker_state", "request_id", "evidence_kind", "dedup_id",
-  "version", "scope", "source_path_sha256", "source_kind", "native_write_host",
+  "correction_count", "breaker_state", "evidence_kind", "dedup_id",
+  "version", "source_path_sha256", "source_kind", "native_write_host",
   "native_write_tool", "native_write_source", "native_write_source_path_sha256",
   "three_source_mode", "source_completeness", "sources_completeness",
   "memory_completeness", "snapshot_origin", "agents_count",
@@ -49,14 +53,14 @@ const RECEIPT_SAFE_FIELDS = Object.freeze([
   "recall_candidate_count", "recall_only_candidate_count", "contract_rejected_count",
   "contract_unknown_count", "rule_contract_hash", "memory_catalog_status",
   "memory_catalog_reason", "resolved_ttsr_rules_status", "context_files_count",
-  "vacuum_kind", "incomplete", "is_final", "phase", "scope", "remaining_rules",
+  "vacuum_kind", "incomplete", "remaining_rules",
   "planned_pages", "attempted_pages", "page_limit", "plan_complete",
   "attempted_complete", "empty", "true_vacuum",
   "ttsr_rules_digest", "ttsr_rules_digest_authority",
   "deterministic_coverage", "deterministic_covered_count",
   "deterministic_uncovered_count", "deterministic_uncovered_rule_ids",
   "deterministic_check_failed", "deterministic_only", "deterministic_fallback",
-  "deterministic_source", "deterministic_fallback", "deterministic_evaluator_available",
+  "deterministic_source", "deterministic_evaluator_available",
   "original_status", "original_reason", "unstructured_prose_policy",
   "unstructured_unverified", "pilot_fallback_allowed", "timed_out",
 ]);
@@ -75,6 +79,10 @@ export function truncateText(value, max = ENFORCE_RECEIPT_STRING_MAX) {
 }
 
 export function createReceiptWriter({ enabled, logPath, log, projectId, host = "omp" }) {
+  const writerId = randomUUID().replace(/-/gu, "").slice(0, 12);
+  const lastEventByInteraction = new Map();
+  let nextSeq = 0;
+
   function emit(event, payload = {}, meta = {}) {
     if (!enabled) return;
     try {
@@ -82,6 +90,8 @@ export function createReceiptWriter({ enabled, logPath, log, projectId, host = "
         ...(payload && typeof payload === "object" ? payload : {}),
         ...(meta && typeof meta === "object" ? meta : {}),
       };
+      const seq = nextSeq + 1;
+      const eventId = `evt.${writerId}.${seq}`;
       const record = {
         ts: new Date().toISOString(),
         host,
@@ -108,6 +118,8 @@ export function createReceiptWriter({ enabled, logPath, log, projectId, host = "
         ? record.status : "unknown";
       record.attempt = Number.isInteger(record.attempt) && record.attempt > 0
         ? record.attempt : 1;
+      record.is_retry = typeof record.is_retry === "boolean"
+        ? record.is_retry : record.attempt > 1;
       record.review_turn_id = typeof record.review_turn_id === "string" &&
         record.review_turn_id ? record.review_turn_id : null;
       record.confirmed_candidate_id = typeof record.confirmed_candidate_id === "string" &&
@@ -116,6 +128,40 @@ export function createReceiptWriter({ enabled, logPath, log, projectId, host = "
         ? record.model_calls : 0;
       record.latency_ms = Number.isFinite(record.latency_ms)
         ? Math.max(0, Math.round(record.latency_ms)) : null;
+      record.schema_version = "1.0";
+      record.seq = seq;
+      record.event_id = eventId;
+      const interactionKey = typeof record.interaction_key === "string" && record.interaction_key
+        ? record.interaction_key
+        : (typeof record.review_turn_id === "string" && record.review_turn_id
+          ? `turn:${record.review_turn_id}` : "");
+      const explicitParent = typeof record.parent_event_id === "string" &&
+        record.parent_event_id ? record.parent_event_id : null;
+      const previousEventId = interactionKey
+        ? lastEventByInteraction.get(interactionKey) : null;
+      record.parent_event_id = explicitParent ?? previousEventId ?? null;
+      if (!record.stage) {
+        record.stage = record.event === "rule_snapshot"
+          ? "snapshot"
+          : (record.event === "semantic_stream" ? "decision" : record.event);
+      }
+      if (!record.kind) {
+        record.kind = record.event === "rule_snapshot"
+          ? "snapshot"
+          : (record.status === "finished"
+            ? "finished"
+            : (record.action === "stop" || record.action === "retry"
+              ? record.action
+              : (record.deterministic_fallback === true ? "fallback" : record.action)));
+      }
+      nextSeq = seq;
+      if (interactionKey) {
+        lastEventByInteraction.delete(interactionKey);
+        lastEventByInteraction.set(interactionKey, eventId);
+        while (lastEventByInteraction.size > 256) {
+          lastEventByInteraction.delete(lastEventByInteraction.keys().next().value);
+        }
+      }
       if (typeof logPath === "string" && logPath) {
         try {
           mkdirSync(dirname(logPath), { recursive: true });
