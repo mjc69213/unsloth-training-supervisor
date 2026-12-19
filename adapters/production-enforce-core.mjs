@@ -18,6 +18,7 @@ import {
 import { buildIndexFromHostSnapshot } from "../src/semantic-rule-matcher.mjs";
 import { resolveTrustedRuleContract } from "../src/rule-contracts.mjs";
 import { createSemanticStreamCoordinator } from "./semantic-stream-coordinator.mjs";
+import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
 import {
   THREE_SOURCE_ENFORCE_ENV,
   THREE_SOURCE_MODE,
@@ -63,6 +64,11 @@ const RECEIPT_SAFE_FIELDS = Object.freeze([
   "deterministic_source", "deterministic_evaluator_available",
   "original_status", "original_reason", "unstructured_prose_policy",
   "unstructured_unverified", "pilot_fallback_allowed", "timed_out",
+  "host_version", "package_root_sha256", "capability_summary", "session_nonce",
+  "hook_loaded", "wrap_available", "wrap_called", "handshake_status",
+  "handshake_reason", "gate_status", "gate_reason", "rollback_used",
+  "rollback_from_version", "rollback_reason", "last_known_good_version",
+  "last_known_good_package_root_sha256", "selected_via_rollback", "state_status",
 ]);
 
 export function sha256Hex(value) {
@@ -76,6 +82,30 @@ export function safeErrorCode(error) {
 
 export function truncateText(value, max = ENFORCE_RECEIPT_STRING_MAX) {
   return typeof value === "string" ? value.slice(0, max) : "";
+}
+
+function createGateBlockedStream(model, reason) {
+  const errorMessage = `first request gate blocked: ${truncateText(reason, 80)}`;
+  const error = {
+    role: "assistant",
+    content: [],
+    api: model?.api,
+    provider: model?.provider,
+    model: model?.id,
+    stopReason: "error",
+    errorMessage,
+    timestamp: Date.now(),
+  };
+  return {
+    async *[Symbol.asyncIterator]() {
+      yield {
+        type: "error",
+        reason: "first_request_gate_blocked",
+        error,
+      };
+    },
+    result: async () => error,
+  };
 }
 
 export function createReceiptWriter({ enabled, logPath, log, projectId, host = "omp" }) {
@@ -345,6 +375,7 @@ export function createEnforceCoordinator(baseCoordinator, {
   contractVersion,
   cwd,
   snapshot,
+  log = null,
 }) {
   const allow = (status, reason) => ({
     action: "allow",
@@ -395,7 +426,31 @@ export function createEnforceCoordinator(baseCoordinator, {
   }
 
   return {
-    checkCheckpoint() {
+    checkCheckpoint(input = {}) {
+      if (typeof log === "function") {
+        try {
+          log("semantic_stream", {
+            action: "allow",
+            status: "skipped",
+            reason: "scope_not_applicable",
+            phase: input.phase ?? null,
+            scope: input.scope ?? null,
+            attempt: input.attempt,
+            is_retry: input.isRetry === true,
+            model_calls: 0,
+            latency_ms: 0,
+          }, {
+            ...(typeof input.reviewTurnId === "string" && input.reviewTurnId
+              ? {
+                review_turn_id: input.reviewTurnId,
+                interaction_key: `turn:${input.reviewTurnId}`,
+              }
+              : {}),
+          });
+        } catch {
+          // Telemetry must not change the skip decision.
+        }
+      }
       return Promise.resolve(allow("skipped", "scope_not_applicable"));
     },
     preflightToolCall,
@@ -429,10 +484,12 @@ export function createProductionEnforceHook({
   budgetMs = undefined,
   ttsrRulesLoader = null,
   memoryCatalogProvider = undefined,
+  gate = null,
 } = {}) {
   const project = normalizeProjectPath(cwd);
   const projectId = project ? sha256Hex(project).slice(0, 16) : "unavailable";
   const enabled = isProjectAllowed(cwd, env, projectEnv);
+  const activeGate = enabled ? gate : null;
   const pilotEnabled = enabled && env?.[PILOT_ENV] === PILOT_OPT_IN_VALUE;
   const threeSourceEnabled = enabled && !pilotEnabled &&
     env?.[THREE_SOURCE_ENFORCE_ENV] === THREE_SOURCE_OPT_IN_VALUE;
@@ -468,6 +525,9 @@ export function createProductionEnforceHook({
 
   function safeLog(event, payload = {}, meta = {}) {
     if (!enabled || closed) return;
+    if (activeGate && typeof activeGate.observeEvent === "function") {
+      try { activeGate.observeEvent(event, payload, meta); } catch { /* ignore */ }
+    }
     receiptWriter.emit(event, payload, meta);
   }
 
@@ -516,6 +576,7 @@ export function createProductionEnforceHook({
         contractVersion,
         cwd,
         snapshot: verification.snapshot,
+        log: (event, fields, meta) => safeLog(event, fields, meta),
       });
       return { ok: true, coordinator, snapshot: verification.snapshot };
     } catch (error) {
@@ -541,6 +602,35 @@ export function createProductionEnforceHook({
     }
     if (!enabled || closed) return upstreamFactory(model, context, options);
 
+    if (activeGate && typeof activeGate.markWrapCalled === "function") {
+      try { activeGate.markWrapCalled(); } catch { /* ignore */ }
+    }
+    const gateReviewTurnId = activeGate
+      ? stableInteractionTurnId(context, host, { deterministicOnly: true })
+      : null;
+    const gateAfterFailOpen = (reason, errorCode) => {
+      failOpen(reason, errorCode);
+      if (!activeGate || typeof activeGate.beforeRelease !== "function") return null;
+      const verdict = activeGate.beforeRelease({
+        reviewTurnId: gateReviewTurnId,
+        forceReason: reason,
+      });
+      return verdict && verdict.allow === false
+        ? createGateBlockedStream(model, verdict.reason ?? reason)
+        : null;
+    };
+    const markGitSnapshotReady = (git) => {
+      if (!activeGate || typeof activeGate.observeEvent !== "function") return;
+      const snapshot = git?.snapshot ?? {};
+      activeGate.observeEvent("rule_snapshot", {
+        action: "allow",
+        status: "ready",
+        reason: "git_enforcement_snapshot_ready",
+        catalog_hash: snapshot.catalog_hash ?? null,
+        rule_count: Array.isArray(snapshot.rules) ? snapshot.rules.length : null,
+      }, { review_turn_id: gateReviewTurnId });
+    };
+
     if (threeSourceEnabled && threeSource) {
       let filter;
       try {
@@ -557,9 +647,11 @@ export function createProductionEnforceHook({
           upstreamFactory,
           coordinator,
           maxRetries: 1,
+          ...(activeGate ? { gate: activeGate } : {}),
         });
       } catch (error) {
-        failOpen("hook_prepare_failed", safeErrorCode(error));
+        const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
+        if (gated) return gated;
         return upstreamFactory(model, context, options);
       }
       return filter(model, context, options);
@@ -570,17 +662,21 @@ export function createProductionEnforceHook({
       try {
         const git = prepareGitEnforcement({ resolvedTtsrRules });
         if (!git.ok) {
-          failOpen(git.reason, git.errorCode);
+          const gated = gateAfterFailOpen(git.reason, git.errorCode);
+          if (gated) return gated;
           return upstreamFactory(model, context, options);
         }
+        markGitSnapshotReady(git);
         filter = makeStreamFilter({
           upstreamFactory,
           coordinator: git.coordinator,
           snapshot: git.snapshot,
           maxRetries: 1,
+          ...(activeGate ? { gate: activeGate } : {}),
         });
       } catch (error) {
-        failOpen("hook_prepare_failed", safeErrorCode(error));
+        const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
+        if (gated) return gated;
         return upstreamFactory(model, context, options);
       }
       // Once the shared stream filter starts, it owns the upstream lifecycle
@@ -590,9 +686,11 @@ export function createProductionEnforceHook({
 
     const git = prepareGitEnforcement({ resolvedTtsrRules });
     if (!git.ok) {
-      failOpen(git.reason, git.errorCode);
+      const gated = gateAfterFailOpen(git.reason, git.errorCode);
+      if (gated) return gated;
       return upstreamFactory(model, context, options);
     }
+    markGitSnapshotReady(git);
 
     const attempt = createProductionPilotAttempt({
       host,
@@ -656,9 +754,11 @@ export function createProductionEnforceHook({
             });
           },
         },
+        ...(activeGate ? { gate: activeGate } : {}),
       });
     } catch (error) {
-      failOpen("hook_prepare_failed", safeErrorCode(error));
+      const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
+      if (gated) return gated;
       return upstreamFactory(model, context, options);
     }
     return filter(model, context, options);
@@ -672,10 +772,13 @@ export function createProductionEnforceHook({
       gitBaseCoordinator.close();
     }
     gitBaseCoordinator = null;
+    if (activeGate && typeof activeGate.close === "function") {
+      try { activeGate.close(); } catch { /* ignore */ }
+    }
     return { closed: true };
   }
 
-  return {
+  const hook = {
     wrap,
     close,
     failOpen,
@@ -714,4 +817,8 @@ export function createProductionEnforceHook({
       ...extraMeta,
     },
   };
+  if (activeGate && typeof activeGate.markHookLoaded === "function") {
+    try { activeGate.markHookLoaded({ wrapAvailable: typeof wrap === "function" }); } catch { /* ignore */ }
+  }
+  return hook;
 }

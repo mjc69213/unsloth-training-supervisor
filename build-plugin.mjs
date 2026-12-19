@@ -83,8 +83,10 @@ function validateReferences(manifest, paths) {
     add(host.enforceWrapper);
     add(host.enforceLoader);
     add(host.enforceHook);
+    add(host.runtimeContract);
   }
   for (const capability of Object.values(manifest.capabilities ?? {})) add(capability?.runtime);
+  add(manifest.runtimeValidation?.compatibilityOverrides);
   for (const path of referenced) {
     if (!paths.has(path)) throw new Error(`Manifest references missing file: ${path}`);
   }

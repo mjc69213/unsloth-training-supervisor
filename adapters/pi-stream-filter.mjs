@@ -395,11 +395,13 @@ export function createPiStreamFilter({
   trustedReminder = PI_TRUSTED_REMINDER_DEFAULT,
   fallback = null,
   host = "pi",
+  gate = null,
 } = {}) {
   if (typeof upstreamFactory !== "function") {
     throw new Error("Pi stream filter requires upstreamFactory");
   }
   validatePiStreamCoordinator(coordinator);
+  const firstRequestGate = gate && typeof gate === "object" ? gate : null;
   const retryBudget = Number.isInteger(maxRetries) && maxRetries >= 0
     ? maxRetries : PI_STREAM_FILTER_DEFAULT_MAX_RETRIES;
   const fallbackContext = fallback && typeof fallback === "object"
@@ -440,6 +442,9 @@ export function createPiStreamFilter({
         }
       } catch {
         // Turn cleanup must never replace the provider result.
+      }
+      if (firstRequestGate && typeof firstRequestGate.finishInteraction === "function") {
+        try { firstRequestGate.finishInteraction(reviewTurnId); } catch { /* ignore */ }
       }
     };
     try {
@@ -534,6 +539,19 @@ export function createPiStreamFilter({
         }
       };
 
+      const recordGateDecision = (decision) => {
+        if (!firstRequestGate || typeof firstRequestGate.observeEvent !== "function") return;
+        try {
+          firstRequestGate.observeEvent("semantic_stream", {
+            action: decision?.action,
+            status: decision?.status,
+            reason: decision?.reason,
+            deterministic_fallback: decision?.deterministic_fallback === true,
+          }, { review_turn_id: reviewTurnId });
+        } catch {
+          // Gate telemetry must never affect the stream.
+        }
+      };
       const coordinateDecision = async (phase, invoke) => {
         const fallbackAvailable = attempt === 1 && fallbackEnabled;
         try {
@@ -542,9 +560,16 @@ export function createPiStreamFilter({
             await cleanup(true);
             return { aborted: true };
           }
+          recordGateDecision(raw);
           if (fallbackAvailable && fallbackActive()) {
             const degraded = degradedDecisionInfo(raw);
             if (degraded) {
+              recordGateDecision({
+                action: "fallback",
+                status: "fallback",
+                reason: degraded.reason ?? "degraded_fallback",
+                deterministic_fallback: true,
+              });
               await cleanup(true);
               return { fallback: degraded };
             }
@@ -556,6 +581,12 @@ export function createPiStreamFilter({
             return { aborted: true };
           }
           if (!fallbackAvailable || !fallbackActive()) throw error;
+          recordGateDecision({
+            action: "fallback",
+            status: "fallback",
+            reason: "coordinator_error",
+            deterministic_fallback: true,
+          });
           await cleanup(true);
           return { fallback: { status: "failed", reason: "coordinator_error" } };
         }
@@ -945,7 +976,36 @@ export function createPiStreamFilter({
       let attempt = 1;
       let reminder = trustedReminder;
       let finishReason = "finished";
+      const ensureGateRelease = () => {
+        if (!firstRequestGate || typeof firstRequestGate.beforeRelease !== "function") return true;
+        let verdict;
+        try { verdict = firstRequestGate.beforeRelease({ reviewTurnId }); } catch {
+          verdict = { allow: false, reason: "gate_error" };
+        }
+        if (verdict && verdict.allow === false) {
+          finishReason = "gate_blocked";
+          const errorEvent = createErrorEvent(model, "error", "first request gate blocked", {
+            gate_reason: verdict.reason ?? "first_request_gate_blocked",
+          });
+          output.push(errorEvent);
+          output.end(errorEvent.error);
+          return false;
+        }
+        return true;
+      };
       try {
+        const gateReady = firstRequestGate && typeof firstRequestGate.beforeAttempt === "function"
+          ? firstRequestGate.beforeAttempt({ reviewTurnId })
+          : null;
+        if (gateReady && gateReady.allow === false) {
+          finishReason = "gate_blocked";
+          const errorEvent = createErrorEvent(model, "error", "first request gate blocked", {
+            gate_reason: gateReady.reason ?? "first_request_gate_blocked",
+          });
+          output.push(errorEvent);
+          output.end(errorEvent.error);
+          return;
+        }
         while (attempt <= retryBudget + 1) {
           if (callerSignal?.aborted) {
             finishReason = "aborted";
@@ -977,6 +1037,17 @@ export function createPiStreamFilter({
               output.end(errorEvent.error);
               return;
             }
+            if (firstRequestGate && typeof firstRequestGate.observeEvent === "function") {
+              try {
+                firstRequestGate.observeEvent("semantic_stream", {
+                  action: "fallback",
+                  status: "fallback",
+                  reason: result.fallback?.reason ?? "fallback",
+                  deterministic_fallback: true,
+                }, { review_turn_id: reviewTurnId });
+              } catch { /* ignore */ }
+            }
+            if (!ensureGateRelease()) return;
             const fallbackResult = await runFallback(result.fallback);
             if (fallbackResult.aborted) {
               finishReason = "aborted";
@@ -998,6 +1069,7 @@ export function createPiStreamFilter({
             return;
           }
           if (!result.accepted && result.stop) {
+            if (!ensureGateRelease()) return;
             finishReason = "stop";
             const errorEvent = createErrorEvent(model, "error", "stream retry limit reached", {
               ruleIds: Array.isArray(result.ruleIds) ? result.ruleIds : [],
@@ -1009,6 +1081,7 @@ export function createPiStreamFilter({
           }
           if (!result.accepted && result.retry) {
             if (attempt > retryBudget) {
+              if (!ensureGateRelease()) return;
               finishReason = "retry_limit";
               const errorEvent = createErrorEvent(model, "error", "stream retry limit reached", {
                 ruleIds: Array.isArray(result.ruleIds) ? result.ruleIds : [],
@@ -1022,6 +1095,7 @@ export function createPiStreamFilter({
             attempt += 1;
             continue;
           }
+          if (!ensureGateRelease()) return;
           for (const event of result.events) output.push(event);
           const terminal = result.events[result.events.length - 1];
           const finalMessage = terminal?.type === "done"

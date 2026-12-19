@@ -20,6 +20,7 @@ import {
   OMP_STREAM_COORDINATOR_CONTRACT_VERSION,
   OMP_TRUSTED_REMINDER_DEFAULT,
 } from "./omp-stream-filter.mjs";
+import { createHostRuntimeGate } from "./host-runtime-state.mjs";
 
 export { ENFORCE_MODE, ENFORCE_RECEIPT_STRING_MAX };
 
@@ -51,6 +52,7 @@ export function createOmpProductionEnforceHook({
   logPath = undefined,
   gatewayFactory = undefined,
   budgetMs = undefined,
+  gate = null,
 } = {}) {
   return createProductionEnforceHook({
     host: "omp",
@@ -70,6 +72,7 @@ export function createOmpProductionEnforceHook({
         maxRetries: 1,
         trustedReminder: OMP_TRUSTED_REMINDER_DEFAULT,
         ...(fallback ? { fallback } : {}),
+        ...(gate ? { gate } : {}),
       }),
     cwd,
     env,
@@ -78,6 +81,7 @@ export function createOmpProductionEnforceHook({
     logPath,
     gatewayFactory,
     budgetMs,
+    ...(gate ? { gate } : {}),
   });
 }
 
@@ -87,7 +91,16 @@ export async function loadOmpStreamHook({
   env = process.env,
   gatewayFactory = undefined,
 } = {}) {
-  const hook = createOmpProductionEnforceHook({ cwd, env, gatewayFactory });
+  const gate = isEnforceProjectAllowed(cwd, env)
+    ? createHostRuntimeGate({
+      host: "omp",
+      env,
+      now: Date.now,
+      defaultLogPath: DEFAULT_ENFORCE_LOG_PATH,
+      cwd,
+    })
+    : null;
+  const hook = createOmpProductionEnforceHook({ cwd, env, gatewayFactory, gate });
   return {
     ...hook,
     meta: {

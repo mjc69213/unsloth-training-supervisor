@@ -18,6 +18,8 @@ import {
   resolvePiRuntimeMarker,
 } from "../adapters/pi-production-enforce.mjs";
 import { initialize, load as loadEnforceSdk } from "../adapters/pi-cli-enforce-loader.mjs";
+import { createHostRuntimeGate } from "../adapters/host-runtime-state.mjs";
+import { resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
 import {
   THREE_SOURCE_ENFORCE_ENV,
   THREE_SOURCE_MEMORY_MODE_ENV,
@@ -491,6 +493,57 @@ test("Pi enforcement reattaches trusted runtime metadata and leaves default-off 
   });
 });
 
+test("Pi production hook confirms handshake and first closed-loop decision", async () => {
+  await withConfigFixture({}, async (fixture) => {
+    const statePath = join(fixture.root, "pi-runtime.state.json");
+    const gate = createHostRuntimeGate({
+      host: "pi",
+      env: {},
+      packageRoot: resolveHostPackageRoot("pi"),
+      statePath,
+      logPath: fixture.logPath,
+      cwd: fixture.root,
+      now: Date.now,
+    });
+    const gateway = makeGateway();
+    const hook = await createPiProductionEnforceHook({
+      cwd: fixture.root,
+      env: {
+        [PI_ENFORCE_PROJECTS_ENV]: fixture.root,
+        [PI_ENFORCE_LOG_ENV]: fixture.logPath,
+      },
+      gatewayFactory: gateway.factory,
+      logPath: fixture.logPath,
+      extensionsResult: {
+        extensions: [{ path: INSTALLED_EXTENSION, resolvedPath: INSTALLED_EXTENSION }],
+      },
+      gate,
+    });
+    try {
+      const upstream = () => eventStream(textEvents("safe-original"));
+      const out = await consume(hook.wrap({
+        model: MODEL,
+        context: { messages: [{ role: "user", content: "hi" }] },
+        options: {},
+        upstreamFactory: upstream,
+      }));
+      assert.equal(JSON.stringify(out.result).includes("safe-original"), true);
+      assert.equal(gate.hookLoaded, true);
+      assert.equal(gate.wrapCalled, true);
+      assert.equal(gate.handshakeStatus, "confirmed");
+      const state = JSON.parse(readFileSync(statePath, "utf8"));
+      assert.equal(state.last_known_good.version, "1.9.0");
+      assert.equal(state.last_known_good.package_root_sha256.length, 64);
+      const records = readLog(fixture.logPath);
+      assert.equal(records.some((record) =>
+        record.status === "handshake_confirmed" &&
+        record.hook_loaded === true && record.wrap_called === true), true);
+    } finally {
+      hook.close?.();
+    }
+  });
+});
+
 test("Pi enforce loader injects after extensionsResult with loaded extension visibility", async () => {
   const root = mkdtempSync(join(tmpdir(), "pi-enforce-loader-"));
   try {
@@ -503,7 +556,16 @@ test("Pi enforce loader injects after extensionsResult with loaded extension vis
       "    return { session, extensionsResult };",
       "}",
     ].join("\n");
+    mkdirSync(join(root, "dist", "core", "tools"), { recursive: true });
+    writeFileSync(join(root, "dist", "cli.js"), "export {};\n", "utf8");
+    writeFileSync(join(root, "dist", "core", "agent-session.js"), "export {};\n", "utf8");
+    writeFileSync(join(root, "dist", "core", "tools", "write.js"), "export {};\n", "utf8");
     writeFileSync(sdkPath, source, "utf8");
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "1.9.1" }),
+      "utf8",
+    );
     initialize({ piRoot: root, hookUrl: "file:///C:/tmp/pi-production-enforce.mjs" });
     const loaded = await loadEnforceSdk(pathToFileURL(sdkPath).href, {}, async () => ({ source }));
     const text = String(loaded.source);
@@ -514,6 +576,24 @@ test("Pi enforce loader injects after extensionsResult with loaded extension vis
     assert.ok(text.includes("extensionsResult"));
     assert.ok(text.includes("piRoot:"));
     assert.ok(text.includes(root.replace(/\\/gu, "\\\\")));
+
+    const unsupportedRoot = join(root, "unsupported");
+    const unsupportedSdk = join(unsupportedRoot, "dist", "core", "sdk.js");
+    mkdirSync(join(unsupportedRoot, "dist", "core", "tools"), { recursive: true });
+    writeFileSync(unsupportedSdk, "export const unrelated = true;\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "cli.js"), "export {};\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "core", "agent-session.js"), "export {};\n", "utf8");
+    writeFileSync(join(unsupportedRoot, "dist", "core", "tools", "write.js"), "export {};\n", "utf8");
+    writeFileSync(
+      join(unsupportedRoot, "package.json"),
+      JSON.stringify({ name: "@earendil-works/pi-coding-agent", version: "1.9.1" }),
+      "utf8",
+    );
+    initialize({ piRoot: unsupportedRoot, hookUrl: "file:///C:/tmp/pi-production-enforce.mjs" });
+    await assert.rejects(
+      loadEnforceSdk(pathToFileURL(unsupportedSdk).href, {}, async () => ({ source })),
+      /capability check failed: sdk_marker_mismatch/u,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

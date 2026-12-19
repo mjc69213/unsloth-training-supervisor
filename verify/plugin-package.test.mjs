@@ -43,6 +43,10 @@ test("package and plugin manifests declare a versioned dual-host plugin", () => 
   assert.equal(manifest.hosts.pi.enforceWrapper, "./bin/supervisor-pi.mjs");
   assert.equal(manifest.hosts.omp.extension, "./plugin/omp.mjs");
   assert.equal(manifest.hosts.omp.enforceHook, "./adapters/omp-production-enforce.mjs");
+  assert.equal(manifest.hosts.pi.runtimeContract, "./adapters/host-runtime-contract.mjs");
+  assert.equal(manifest.hosts.omp.runtimeContract, "./adapters/host-runtime-contract.mjs");
+  assert.equal(manifest.runtimeValidation.mode, "runtime_probe_capability");
+  assert.equal(manifest.runtimeValidation.compatibilityOverrides, "./adapters/host-runtime-contract.mjs");
 
   const priority = manifest.capabilities.priority;
   assert.equal(priority.normalPath, "4b_model_first");
@@ -56,6 +60,7 @@ test("package and plugin manifests declare a versioned dual-host plugin", () => 
   for (const host of Object.values(manifest.hosts)) {
     assert.ok(existsSync(join(REPO, host.extension)), `${host.extension} exists`);
     assert.ok(existsSync(join(REPO, host.enforceWrapper)), `${host.enforceWrapper} exists`);
+    assert.ok(existsSync(join(REPO, host.runtimeContract)), `${host.runtimeContract} exists`);
   }
   for (const capability of Object.values(manifest.capabilities)) {
     assert.ok(existsSync(join(REPO, capability.runtime)), `${capability.runtime} exists`);
