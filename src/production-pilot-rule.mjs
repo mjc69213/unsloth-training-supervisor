@@ -35,6 +35,43 @@ export const BOM_WRITE_OBLIGATION_CLAUSE = "PowerShell 5.1 写 .ps1 一律带 BO
 export const BOM_WRITE_DIAGNOSTIC_SUFFIX = "ParserError 行号错位且文本看不出缺陷先怀疑编码，别重构逻辑。见 skill `powershell-recycle-bin`。 (why: 2026-11-17 行号错位排查 30 分钟，根因无 BOM。)";
 export const BOM_WRITE_FULL_TEXT = `${BOM_WRITE_OBLIGATION_CLAUSE}${BOM_WRITE_DIAGNOSTIC_SUFFIX}`;
 
+const BOM_HEADING_LINE_PATTERN = /^#{1,6}[ \t]+\S[^\r\n]*$/u;
+const BOM_RULE_LINE_ID_PATTERN = /#L[1-9]\d*$/u;
+
+function bomWriteRuleSnapshotText(entry) {
+  if (!isPlainObject(entry)) return null;
+  const text = typeof entry.text === "string" ? entry.text : "";
+  const textHash = typeof entry.text_hash === "string" ? entry.text_hash : "";
+  if (!text || !textHash || textHash !== sha256Text(text)) return null;
+  if (text === BOM_WRITE_FULL_TEXT) {
+    return { headed: false, text_hash: textHash, heading: null };
+  }
+  if (!BOM_RULE_LINE_ID_PATTERN.test(String(entry.rule_id ?? ""))) return null;
+  const newline = text.indexOf("\n");
+  if (newline <= 0 || text.indexOf("\n", newline + 1) !== -1) return null;
+  const heading = text.slice(0, newline);
+  const body = text.slice(newline + 1);
+  if (!BOM_HEADING_LINE_PATTERN.test(heading) || body !== BOM_WRITE_FULL_TEXT) return null;
+  return { headed: true, text_hash: textHash, heading };
+}
+
+/**
+ * Recognize a BOM rule snapshot entry without rewriting its raw text/hash.
+ * Bare BOM text keeps the old magpie/AGENTS identity behavior. A headed real
+ * AGENTS entry may ignore exactly one Markdown heading line + LF, but only
+ * when the rule id carries a #L<n> source line marker, the body is exactly the
+ * BOM clause, and the snapshot hash matches the full raw text.
+ */
+export function isBomWriteRuleSnapshotEntry(entry) {
+  if (!isPlainObject(entry)) return false;
+  if (entry.source !== "agents_md" && entry.source !== "magpie_memory") return false;
+  const version = entry.version ?? null;
+  if (version !== null && version !== BOM_WRITE_RULE_VERSION) return false;
+  const match = bomWriteRuleSnapshotText(entry);
+  if (!match) return false;
+  return !match.headed || entry.source === "agents_md";
+}
+
 const WRITE_FACTS = new WeakMap();
 const RESERVED_WINDOWS_NAMES = new Set([
   "CON", "PRN", "AUX", "NUL",
@@ -270,7 +307,7 @@ export function buildBomWriteRuleContract({
     return { ok: false, reason: "host_snapshot_invalid", registry: null, entry: null };
   }
   const matches = built.index.entries.filter(
-    (entry) => entry.text_hash === BOM_WRITE_RULE_TEXT_HASH,
+    (entry) => bomWriteRuleSnapshotText(entry) !== null,
   );
   if (matches.length === 0) {
     return { ok: false, reason: "bom_rule_entry_missing", registry: null, entry: null };
@@ -280,6 +317,9 @@ export function buildBomWriteRuleContract({
   }
   const entry = matches[0];
   if (entry.source !== "agents_md" && entry.source !== "magpie_memory") {
+    return { ok: false, reason: "bom_rule_source_mismatch", registry: null, entry: null };
+  }
+  if (bomWriteRuleSnapshotText(entry)?.headed && entry.source !== "agents_md") {
     return { ok: false, reason: "bom_rule_source_mismatch", registry: null, entry: null };
   }
   const version = entry.version ?? null;

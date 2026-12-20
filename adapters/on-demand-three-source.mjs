@@ -56,6 +56,15 @@ function normalizeText(value) {
   return String(value ?? "").replace(/\r\n?/gu, "\n").trim().replace(/\s+/gu, " ");
 }
 
+function splitSnapshotHeadingText(value) {
+  const raw = String(value ?? "");
+  const newline = raw.indexOf("\n");
+  if (newline <= 0 || raw.indexOf("\n", newline + 1) !== -1) return null;
+  const heading = raw.slice(0, newline);
+  if (!/^#{1,6}[ \t]+\S[^\r\n]*$/u.test(heading)) return null;
+  return { heading, body: raw.slice(newline + 1) };
+}
+
 function stableDigest(value) {
   return `sha256:${createHash("sha256").update(String(value ?? ""), "utf8").digest("hex")}`;
 }
@@ -242,6 +251,7 @@ function snapshotEntryFor(snapshotInfo, entry) {
   }
   const line = Number(entry.line);
   const lineMarker = Number.isInteger(line) && line > 0 ? `#L${line}` : null;
+  const rawClause = String(entry.text ?? "");
   const matches = entries.filter((candidate) => {
     if (!isObject(candidate)) return false;
     if (candidate.source !== entry.source_kind && candidate.source !== entry.source) return false;
@@ -249,12 +259,14 @@ function snapshotEntryFor(snapshotInfo, entry) {
     if (candidatePath !== path) return false;
     const ruleId = String(candidate.rule_id ?? "");
     if (lineMarker && !ruleId.endsWith(lineMarker)) return false;
-    const candidateText = normalizeText(candidate.text ?? "");
-    if (candidateText === text) return true;
-    // Snapshot entries include their section heading; exact line identity plus
-    // the exact clause after a newline is the parser's real source span.
-    return Boolean(lineMarker) && ruleId.endsWith(lineMarker) &&
-      candidateText.endsWith(`\n${text}`);
+    const candidateRaw = String(candidate.text ?? "");
+    if (normalizeText(candidateRaw) === text) return true;
+    // Snapshot entries preserve their raw heading text. A headed clause is the
+    // exact parser span only when the single Markdown heading line plus LF is
+    // followed by exactly the enrolled raw clause, never an arbitrary suffix.
+    if (!lineMarker) return false;
+    const split = splitSnapshotHeadingText(candidateRaw);
+    return Boolean(split) && split.body === rawClause;
   });
   return matches.length === 1 ? matches[0] : null;
 }

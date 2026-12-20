@@ -19,6 +19,7 @@ import {
   BOM_WRITE_RULE_TEXT_HASH,
   BOM_WRITE_RULE_VERSION,
   BOM_WRITE_RULE_SCOPES,
+  sha256Text,
   buildBomWriteRuleContract,
   checkBomWriteRule,
   classifyOrdinaryLocalPath,
@@ -344,10 +345,18 @@ test("real OMP and Pi AGENTS entries match the bound contract identity", () => {
       contextFiles: [{ path, content }],
     });
     assert.equal(contract.ok, true, `${host} contract: ${contract.reason}`);
-    assert.equal(contract.identity.text_hash, BOM_WRITE_RULE_TEXT_HASH, host);
-    assert.equal(contract.identity.version, null, host);
+    assert.equal(contract.identity.text_hash, contract.entry.text_hash, host);
+    assert.equal(contract.identity.text_hash, sha256Text(contract.entry.text), host);
+    const expectedVersion = contract.entry.version ?? null;
+    assert.equal(contract.identity.version, expectedVersion, host);
+    assert.ok(expectedVersion === null || expectedVersion === BOM_WRITE_RULE_VERSION, host);
     assert.deepEqual(contract.identity.scopes, [...BOM_WRITE_RULE_SCOPES], host);
-    assert.equal(contract.entry.rule_id, `${path}#L${selection.entry.line}`, host);
+    assert.equal(contract.identity.rule_id, contract.entry.rule_id, host);
+    if (contract.entry.source === "magpie_memory") {
+      assert.ok(contract.entry.rule_id.startsWith("mem.pub."), host);
+    } else {
+      assert.equal(contract.entry.rule_id, `${path}#L${selection.entry.line}`, host);
+    }
     const resolved = resolveTrustedRuleContract(contract.registry, {
       source: contract.identity.source,
       rule_id: contract.identity.rule_id,

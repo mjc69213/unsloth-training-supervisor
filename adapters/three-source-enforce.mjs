@@ -27,6 +27,7 @@ import {
   BOM_WRITE_RULE_VERSION,
   classifyOrdinaryLocalPath,
   evaluateBomWriteRule,
+  isBomWriteRuleSnapshotEntry,
   markBomWriteNewFile,
 } from "../src/production-pilot-rule.mjs";
 import {
@@ -121,10 +122,7 @@ function isTrustedPublishedContractEntry(entry) {
 }
 
 function isBomContractEntry(entry) {
-  if (!entry || entry.text_hash !== BOM_WRITE_RULE_TEXT_HASH) return false;
-  if (entry.source !== "agents_md" && entry.source !== "magpie_memory") return false;
-  const version = entry.version ?? null;
-  return version === null || version === BOM_WRITE_RULE_VERSION;
+  return isBomWriteRuleSnapshotEntry(entry);
 }
 
 function contractDefinitionsForEntries(entries = []) {

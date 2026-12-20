@@ -6,7 +6,10 @@ import { join } from "node:path";
 import { createProductionEnforceHook } from "../adapters/production-enforce-core.mjs";
 import {
   BOM_WRITE_FULL_TEXT,
+  BOM_WRITE_RULE_TEXT_HASH,
   BOM_WRITE_RULE_VERSION,
+  isBomWriteRuleSnapshotEntry,
+  sha256Text,
 } from "../src/production-pilot-rule.mjs";
 import { ON_DEMAND_RULE_INJECTION_ENV } from "../adapters/on-demand-three-source.mjs";
 
@@ -148,7 +151,7 @@ async function runRequest({
 }
 
 test("Pi on-demand removes only enrolled exact BOM clause and keeps snapshot original", async () => {
-  const content = `${BOM_LINE}\n\n- unrelated ordinary lint note that must stay.\n`;
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- unrelated ordinary lint note that must stay.\n`;
   const env = {
     SUPERVISOR_ON_DEMAND_CONTRACT: JSON.stringify(contractFor({
       sources: [{ path: RULE_PATH, scope: ["text", "tool", "thinking"], layer: "project" }],
@@ -165,6 +168,7 @@ test("Pi on-demand removes only enrolled exact BOM clause and keeps snapshot ori
   const { result } = await runRequest({ host: "pi", context, env });
   assert.equal(result.context.contextFiles.length, 1);
   const outgoing = result.context.contextFiles[0].content;
+  assert.ok(outgoing.includes("# Project AGENTS"));
   assert.ok(!outgoing.includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
   assert.ok(outgoing.includes("unrelated ordinary lint note"));
   // The original host context object is not mutated.
@@ -172,7 +176,7 @@ test("Pi on-demand removes only enrolled exact BOM clause and keeps snapshot ori
 });
 
 test("OMP on-demand removes enrolled BOM clause only from outgoing systemPrompt clone", async () => {
-  const content = `${BOM_LINE}\n\n- ordinary note retained.\n`;
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- ordinary note retained.\n`;
   const systemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${content}</file>\n</repo-rules>\nother system text`;
   const env = {
     SUPERVISOR_ON_DEMAND_CONTRACT: JSON.stringify(contractFor({
@@ -184,6 +188,7 @@ test("OMP on-demand removes enrolled BOM clause only from outgoing systemPrompt 
   };
   const context = { systemPrompt, messages: [{ role: "user", content: "hello" }] };
   const { result } = await runRequest({ host: "omp", context, env });
+  assert.ok(result.context.systemPrompt.includes("# Project AGENTS"));
   assert.ok(result.context.systemPrompt.includes("ordinary note retained."));
   assert.ok(!result.context.systemPrompt.includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
   assert.ok(context.systemPrompt.includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
@@ -231,7 +236,7 @@ test("newly added unpublished mandatory official memory is injected verbatim whe
 });
 
 test("Pi real transcript removes enrolled BOM clause and keeps other transcript text", async () => {
-  const content = `${BOM_LINE}\n\n- unrelated transcript note that must stay.`;
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- unrelated transcript note that must stay.`;
   const context = piTranscriptContext(content);
   const { result } = await runRequest({
     host: "pi",
@@ -240,6 +245,7 @@ test("Pi real transcript removes enrolled BOM clause and keeps other transcript 
   });
   const system = result.context.messages.find((message) => message.role === "system");
   const outgoing = system?.sections?.project_context ?? "";
+  assert.ok(outgoing.includes("# Project AGENTS"));
   assert.ok(!outgoing.includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
   assert.ok(outgoing.includes("unrelated transcript note that must stay."));
   assert.ok(context.messages[0].sections.project_context
@@ -247,8 +253,8 @@ test("Pi real transcript removes enrolled BOM clause and keeps other transcript 
 });
 
 test("Pi structured priority uses systemPromptOptions and leaves conflicting contextFiles untouched", async () => {
-  const structured = `${BOM_LINE}\n\n- structured note retained.`;
-  const conflicting = `${BOM_LINE}\n\n- conflicting top-level note retained.`;
+  const structured = `# Structured AGENTS\n\n${BOM_LINE}\n\n- structured note retained.`;
+  const conflicting = `# Conflicting AGENTS\n\n${BOM_LINE}\n\n- conflicting top-level note retained.`;
   const context = {
     systemPrompt: "base",
     systemPromptOptions: {
@@ -263,10 +269,65 @@ test("Pi structured priority uses systemPromptOptions and leaves conflicting con
     env: onDemandEnv(),
   });
   const outgoing = result.context.systemPromptOptions.contextFiles[0].content;
+  assert.ok(outgoing.includes("# Structured AGENTS"));
   assert.ok(!outgoing.includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
   assert.ok(outgoing.includes("structured note retained."));
   assert.equal(result.context.contextFiles[0].content, conflicting);
   assert.equal(context.contextFiles[0].content, conflicting);
+});
+
+test("headed BOM rule with relevant request retains original prompt", async () => {
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- ordinary note retained.\n`;
+  const systemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${content}</file>\n</repo-rules>`;
+  const context = {
+    systemPrompt,
+    messages: [{ role: "user", content: "create a PowerShell script" }],
+  };
+  const { result } = await runRequest({ host: "omp", context, env: onDemandEnv() });
+  assert.equal(result.context.systemPrompt, systemPrompt);
+  assert.ok(result.context.systemPrompt.includes("# Project AGENTS"));
+  assert.ok(result.context.systemPrompt.includes(BOM_LINE));
+});
+
+test("headed BOM identity rejects fake heading, glued suffix, and forged text hash", async () => {
+  const valid = {
+    source: "agents_md",
+    rule_id: `${RULE_PATH}#L3`,
+    text: `# Project AGENTS\n${BOM_WRITE_FULL_TEXT}`,
+    text_hash: sha256Text(`# Project AGENTS\n${BOM_WRITE_FULL_TEXT}`),
+    version: null,
+  };
+  assert.equal(isBomWriteRuleSnapshotEntry(valid), true);
+  assert.equal(isBomWriteRuleSnapshotEntry({
+    ...valid,
+    text: `not-a-heading\n${BOM_WRITE_FULL_TEXT}`,
+    text_hash: sha256Text(`not-a-heading\n${BOM_WRITE_FULL_TEXT}`),
+  }), false);
+  assert.equal(isBomWriteRuleSnapshotEntry({
+    ...valid,
+    text: `# Project AGENTS\nprefix ${BOM_WRITE_FULL_TEXT}`,
+    text_hash: sha256Text(`# Project AGENTS\nprefix ${BOM_WRITE_FULL_TEXT}`),
+  }), false);
+  assert.equal(isBomWriteRuleSnapshotEntry({
+    ...valid,
+    text: `# Project AGENTS\n${BOM_WRITE_FULL_TEXT}\nsuffix`,
+    text_hash: sha256Text(`# Project AGENTS\n${BOM_WRITE_FULL_TEXT}\nsuffix`),
+  }), false);
+  assert.equal(isBomWriteRuleSnapshotEntry({
+    ...valid,
+    text_hash: BOM_WRITE_RULE_TEXT_HASH,
+  }), false);
+  assert.equal(isBomWriteRuleSnapshotEntry({ ...valid, source: "magpie_memory" }), false);
+  assert.equal(isBomWriteRuleSnapshotEntry({ ...valid, rule_id: RULE_PATH }), false);
+
+  const gluedSuffix = `# Project AGENTS\n\n${BOM_LINE} extra\n\n- ordinary note retained.\n`;
+  const badSystemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${gluedSuffix}</file>\n</repo-rules>`;
+  const { result } = await runRequest({
+    host: "omp",
+    context: { systemPrompt: badSystemPrompt, messages: [{ role: "user", content: "hello" }] },
+    env: onDemandEnv(),
+  });
+  assert.equal(result.context.systemPrompt, badSystemPrompt);
 });
 
 test("new unpublished mandatory official memory uses explicit request target path", async () => {
@@ -316,7 +377,7 @@ test("timeout degradation blocks applicable tools but allows provably irrelevant
   const gatewayFactory = () => async () => {
     throw new Error("controlled timeout");
   };
-  const content = `${BOM_LINE}\n\n- 必须始终在修改任何项目文件前检查当前任务目标并报告状态变化。\n`;
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- 必须始终在修改任何项目文件前检查当前任务目标并报告状态变化。\n`;
   const systemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${content}</file>\n</repo-rules>`;
   const context = {
     systemPrompt,
@@ -381,7 +442,7 @@ test("unknown rule applicability fails closed for tools after degradation", asyn
   const gatewayFactory = () => async () => {
     throw new Error("controlled timeout");
   };
-  const content = `${BOM_LINE}\n\n- 必须始终在修改任何项目文件前检查当前任务目标并报告状态变化。\n`;
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- 必须始终在修改任何项目文件前检查当前任务目标并报告状态变化。\n`;
   const systemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${content}</file>\n</repo-rules>`;
   const context = { systemPrompt, cwd: "C:/work", messages: [{ role: "user", content: "hello" }] };
   const { result, capturedCoordinator, root } = await runRequest({
