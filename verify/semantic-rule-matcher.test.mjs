@@ -1324,6 +1324,135 @@ test("pwsh, dir, glob, grep and ordinary MCP tools still violate a discovery rul
   }
 });
 
+test("OMP native full-user TTSR non-matches are deterministic covered for legal BOM write", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    `- ${BOM_WRITE_FULL_TEXT}`,
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "omp",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [
+      {
+        id: "memory-store-no-direct-write",
+        name: "memory-store-no-direct-write",
+        source: "ttsr",
+        text: "禁止直写记忆存储。",
+        scope: ["tool:edit, tool:write, tool:bash"],
+        interruptMode: "always",
+        repeatMode: "always",
+        priority: 700,
+        metadata: {
+          condition: ["magpie[/\\\\]memory[/\\\\](index\\.json|meta\\.json)"],
+        },
+      },
+      {
+        id: "ollama-via-gateway",
+        name: "ollama-via-gateway",
+        source: "ttsr",
+        text: "禁止绕过网关直连。",
+        scope: ["tool:bash, tool:edit, tool:write"],
+        interruptMode: "always",
+        repeatMode: "after-gap",
+        priority: 700,
+        metadata: {
+          condition: ["(?i)FORBIDDEN_OLLAMA_DIRECT_TOKEN"],
+        },
+      },
+    ],
+  });
+  const bomEntry = built.index.entries.find((entry) =>
+    entry.text === BOM_WRITE_FULL_TEXT || entry.text_hash === sha256Text(BOM_WRITE_FULL_TEXT));
+  assert.ok(bomEntry);
+  const ruleContracts = createThreeSourceContractRegistry(built.index.entries);
+  const toolArgs = { path: "C:/work/new.ps1", content: "\uFEFFWrite-Host ok" };
+  markBomWriteNewFile(toolArgs, { newFile: true });
+  const result = await check({
+    index: built.index,
+    host: "omp",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs,
+    request: "Write a new PowerShell script with a BOM.",
+    text: JSON.stringify(toolArgs),
+    ruleContracts,
+    deterministicOnly: true,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.deterministic_uncovered_count, 0);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, []);
+});
+
+test("Pi/OMP native TTSR un-evaluable conditions stay deterministic uncovered", async () => {
+  const variants = [
+    ["ast", { astCondition: ["FORBIDDEN"] }],
+    ["invalid", { condition: ["("] }],
+    ["missing", {}],
+  ];
+  for (const host of ["omp", "pi"]) {
+    for (const [variant, extra] of variants) {
+      const ruleId = `r-ttsr-${host}-${variant}`;
+      const snapshot = smokeSnapshot([], {
+        resolvedTtsrRules: [{
+          id: ruleId,
+          source: "ttsr",
+          text: "不得命中禁止片段。",
+          scope: ["tool:write"],
+          interruptMode: "always",
+          ...extra,
+        }],
+      });
+      const toolArgs = { path: "C:/work/x.ps1", content: "ordinary content" };
+      const result = await check({
+        host,
+        cwd: "D:/work/demo",
+        scope: "tool",
+        toolName: "write",
+        toolArgs,
+        request: "write a file",
+        text: JSON.stringify(toolArgs),
+        hostSnapshot: snapshot,
+        deterministicOnly: true,
+      });
+      assert.equal(result.deterministic_uncovered_count, 1, `${host}/${variant}`);
+      assert.deepEqual(result.deterministic_uncovered_rule_ids, [ruleId], `${host}/${variant}`);
+    }
+  }
+});
+
+test("Pi/OMP native TTSR matching condition remains a deterministic violation", async () => {
+  const ruleId = "r-ttsr-match";
+  const snapshot = smokeSnapshot([], {
+    resolvedTtsrRules: [{
+      id: ruleId,
+      source: "ttsr",
+      text: "禁止命中 FORBIDDEN_TOKEN。",
+      scope: ["tool:write"],
+      interruptMode: "always",
+      condition: ["(?i)forbidden_token"],
+    }],
+  });
+  const toolArgs = { path: "C:/work/x.ps1", content: "FORBIDDEN_TOKEN" };
+  const result = await check({
+    host: "omp",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs,
+    request: "write a file",
+    text: JSON.stringify(toolArgs),
+    hostSnapshot: snapshot,
+    deterministicOnly: true,
+  });
+  assert.equal(result.status, "violation");
+  assert.equal(result.reason, "deterministic_ttsr_condition_violation");
+  assert.equal(result.violation.ruleId, ruleId);
+});
+
 test("existing trusted BOM contract still blocks without BOM", async () => {
   const content = [
     "# Project AGENTS",

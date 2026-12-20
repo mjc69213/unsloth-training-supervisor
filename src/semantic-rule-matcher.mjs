@@ -1210,8 +1210,23 @@ function compileDeterministicCondition(entry, { host = "unknown" } = {}) {
     return { ok: false, reason: "no_condition" };
   }
   try {
-    const flags = host === "dsh" ? "" : "u";
-    return { ok: true, patterns: list.map((pattern) => new RegExp(pattern, flags)) };
+    if (host === "dsh") {
+      return { ok: true, patterns: list.map((pattern) => new RegExp(pattern, "")) };
+    }
+    return {
+      ok: true,
+      patterns: list.map((pattern) => {
+        // OMP/Pi native rules accept a leading PCRE-style inline flag group
+        // such as `(?i)`. Translate only that prefix; invalid patterns remain
+        // invalid and are never treated as deterministically covered.
+        const inline = /^\(\?([a-z]+)\)/u.exec(pattern);
+        if (inline && /^[ims]+$/u.test(inline[1])) {
+          const flags = `${Array.from(new Set(inline[1])).join("")}u`;
+          return new RegExp(pattern.slice(inline[0].length), flags);
+        }
+        return new RegExp(pattern, "u");
+      }),
+    };
   } catch {
     return { ok: false, reason: "invalid_condition_regex" };
   }
@@ -1277,6 +1292,8 @@ function evaluateDeterministicEntries({
   };
   const host = options?.host ?? "unknown";
   const dshConditionCovered = new Set();
+  const nativeTtsrHost = host === "pi" || host === "omp";
+  const nativeTtsrEvaluations = new Map();
   if (host === "dsh") {
     for (const entry of semanticEntries) {
       if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
@@ -1285,9 +1302,37 @@ function evaluateDeterministicEntries({
         dshConditionCovered.add(`${entry.rule_id}#${entry.index}`);
       }
     }
+  } else if (nativeTtsrHost) {
+    // Native Pi/OMP TTSR rules are deterministically covered only when their
+    // scope/glob filters have already admitted the current action (eligible
+    // entries) and every condition evaluates cleanly to no-match. Invalid or
+    // unsupported conditions stay uncovered in the unbound loop below.
+    const candidates = new Map();
+    for (const entry of [...semanticEntries, ...unboundEntries]) {
+      if (!entry || entry.source !== "ttsr") continue;
+      candidates.set(`${entry.rule_id}#${entry.index}`, entry);
+    }
+    for (const [key, entry] of candidates) {
+      if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
+          !isInterruptibleForScope(entry, activeScope, host).ok) continue;
+      if (!compileDeterministicCondition(entry, { host }).ok) continue;
+      const evaluated = evaluateDeterministicConditions(entry, {
+        text,
+        prefixTail,
+        activeScope,
+        host,
+        toolName: facts.toolName,
+        toolArgs: facts.toolArgs,
+      });
+      if (!evaluated.ok) continue;
+      nativeTtsrEvaluations.set(key, evaluated);
+      if (!evaluated.matched) covered += 1;
+    }
   }
   for (const entry of unboundEntries) {
-    if (host === "dsh" && dshConditionCovered.has(`${entry.rule_id}#${entry.index}`)) continue;
+    const key = `${entry.rule_id}#${entry.index}`;
+    if (host === "dsh" && dshConditionCovered.has(key)) continue;
+    if (nativeTtsrHost && nativeTtsrEvaluations.has(key)) continue;
     if (unboundMandatoryAppliesToScope(entry, activeScope, host)) markUncovered(entry, true);
   }
   for (const entry of contracts) {
@@ -1348,6 +1393,25 @@ function evaluateDeterministicEntries({
   for (const entry of semanticEntries) {
     if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
         !isInterruptibleForScope(entry, activeScope, host).ok) continue;
+    const key = `${entry.rule_id}#${entry.index}`;
+    if (nativeTtsrHost && entry.source === "ttsr") {
+      const evaluated = nativeTtsrEvaluations.get(key);
+      if (!evaluated || !evaluated.matched) continue;
+      return {
+        violation: {
+          entry,
+          quote: evaluated.quote,
+          candidateId: key,
+          contractHash: null,
+          deterministicSource: "ttsr_condition",
+        },
+        covered,
+        uncovered,
+        unboundUncovered,
+        uncoveredIds,
+        checkFailed,
+      };
+    }
     const compiled = compileDeterministicCondition(entry, { host });
     if (!compiled.ok) continue;
     const evaluated = evaluateDeterministicConditions(entry, {
@@ -1375,6 +1439,27 @@ function evaluateDeterministicEntries({
       uncoveredIds,
       checkFailed,
     };
+  }
+  if (nativeTtsrHost) {
+    for (const entry of unboundEntries) {
+      if (!entry || entry.source !== "ttsr") continue;
+      const evaluated = nativeTtsrEvaluations.get(`${entry.rule_id}#${entry.index}`);
+      if (!evaluated || !evaluated.matched) continue;
+      return {
+        violation: {
+          entry,
+          quote: evaluated.quote,
+          candidateId: `${entry.rule_id}#${entry.index}`,
+          contractHash: null,
+          deterministicSource: "ttsr_condition",
+        },
+        covered,
+        uncovered,
+        unboundUncovered,
+        uncoveredIds,
+        checkFailed,
+      };
+    }
   }
   return {
     violation: null,
@@ -1939,8 +2024,12 @@ export async function check(options = {}) {
     .map((entry) => entry.rule_id)
     .filter((ruleId) => typeof ruleId === "string" && ruleId)
     .slice(0, 16);
+  const nativeTtsrDeterministicCandidates = deterministicOnly &&
+    (host === "pi" || host === "omp") &&
+    unboundMandatoryEntries.some((entry) => entry?.source === "ttsr");
   if (contracts.length === 0 && semanticEntries.length === 0 &&
-      (recallOnlyEntries.length === 0 || !recallOnlyMode)) {
+      (recallOnlyEntries.length === 0 || !recallOnlyMode) &&
+      !nativeTtsrDeterministicCandidates) {
     const registryInvalid = registryProvided && !registryValid;
     if (unboundCount > 0 && !deterministicOnly) {
       return outcome({
