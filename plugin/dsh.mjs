@@ -4,6 +4,7 @@ import {
   DSH_ENFORCE_PROJECTS_ENV,
 } from "../adapters/dsh-production-enforce.mjs";
 import { loadDshHostTtsrRules } from "../src/ttsr-rules-source.mjs";
+import { isAbsolute, resolve } from "node:path";
 
 export const name = "supervisor-dsh";
 export const inject = ["agents", "llm", "tools"];
@@ -106,6 +107,20 @@ export function createDshPlugin(ctx, options = {}) {
       env[DSH_ENFORCE_PROJECTS_ENV].trim().length > 0;
   }
 
+  // Auxiliary model calls such as the plugin-market AI search (sessionId
+  // "dshmarket") have no session workspace of their own. If exactly one
+  // absolute project is enforced, its rules are the only unambiguous ones to
+  // apply. Wildcards, lists and invalid paths stay unresolved (fail-closed).
+  function singleConfiguredWorkspace() {
+    const raw = env?.[DSH_ENFORCE_PROJECTS_ENV];
+    if (typeof raw !== "string") return null;
+    const entries = raw.split(/[\r\n;]/u)
+      .map((piece) => piece.trim().replace(/^"|"$/gu, "").replace(/^'|'$/gu, ""))
+      .filter(Boolean);
+    if (entries.length !== 1 || !isAbsolute(entries[0])) return null;
+    return resolve(entries[0]);
+  }
+
   function rememberRequest(sessionId, request) {
     if (!sessionId || !request) return;
     lastRequestBySession.set(sessionId, request);
@@ -123,15 +138,19 @@ export function createDshPlugin(ctx, options = {}) {
   register("llm/stream", (request, next) => {
     if (disposed) return next();
     const sessionId = sessionIdOf(request);
-    const cwd = firstCwd(request?.cwd, resolveAgentCwd(ctx, sessionId));
+    let cwd = firstCwd(request?.cwd, resolveAgentCwd(ctx, sessionId));
     if (!cwd) {
-      if (configuredButNoWorkspace()) {
-        return blockedStream(
-          "SUPERVISOR_WORKSPACE_UNAVAILABLE",
-          "Blocked by supervisor rule enforcement: workspace_unavailable",
-        );
+      const schedulesTools = Array.isArray(request?.tools) && request.tools.length > 0;
+      if (!schedulesTools) cwd = singleConfiguredWorkspace();
+      if (!cwd) {
+        if (configuredButNoWorkspace()) {
+          return blockedStream(
+            "SUPERVISOR_WORKSPACE_UNAVAILABLE",
+            "Blocked by supervisor rule enforcement: workspace_unavailable",
+          );
+        }
+        return next();
       }
-      return next();
     }
     // Auxiliary streams (for example dialog titles) run on the same session but
     // do not schedule model tools. Keep the main request snapshot for pre-execute.

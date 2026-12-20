@@ -141,6 +141,115 @@ test("DSH plugin pre-execute fails closed when no interaction coordinator exists
   }
 });
 
+test("DSH plugin applies the single enforced workspace to tool-less auxiliary streams", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-aux-"));
+  try {
+    const ctx = fakeCtx();
+    const plugin = dshPlugin.createDshPlugin(ctx, {
+      env: {
+        [DSH_ENFORCE_PROJECTS_ENV]: CWD,
+        SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE: "1",
+        SUPERVISOR_THREE_SOURCE_TEST_EMPTY: "1",
+        SUPERVISOR_THREE_SOURCE_MEMORY_MODE: "empty",
+        SUPERVISOR_DSH_HOST_VERSION: "0.3.0-rc.4",
+        SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+        SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+      },
+    });
+    // Shape sent by dshmarket lib/find-plugin.js askForPicks(): synthetic session id, no cwd, no tools.
+    const output = await collect(ctx.handlers.get("llm/stream")(
+      {
+        provider: "demo-provider",
+        model: "demo-model",
+        sessionId: "dshmarket",
+        system: "Pick plugins from the candidate list.",
+        messages: [{ role: "user", content: "find a markdown plugin" }],
+        maxTokens: 6000,
+      },
+      () => textStream("{\"intro\":\"ok\",\"picks\":[]}"),
+    ));
+    assert.equal(
+      output.some((chunk) => chunk.type === "text-delta" && chunk.text.includes("picks")),
+      true,
+    );
+    assert.equal(output.at(-1)?.type, "finish");
+    assert.equal(output.at(-1)?.reason?.kind, "stop");
+    // The stream was wrapped as enforcement for the configured project rather than bypassed.
+    assert.equal(plugin.hooks.size, 1);
+    plugin.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("DSH plugin fails closed for auxiliary streams when several projects are enforced", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-aux-multi-"));
+  try {
+    const ctx = fakeCtx();
+    const plugin = dshPlugin.createDshPlugin(ctx, {
+      env: {
+        [DSH_ENFORCE_PROJECTS_ENV]: `${CWD};${dir}`,
+        SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+        SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+      },
+    });
+    let upstreamCalled = false;
+    const output = await collect(ctx.handlers.get("llm/stream")(
+      {
+        sessionId: "dshmarket",
+        messages: [{ role: "user", content: "find a markdown plugin" }],
+      },
+      () => {
+        upstreamCalled = true;
+        return textStream("should not run");
+      },
+    ));
+    assert.equal(upstreamCalled, false);
+    assert.equal(output.length, 1);
+    assert.equal(output[0].reason.kind, "error");
+    assert.equal(output[0].reason.failure.code, "SUPERVISOR_WORKSPACE_UNAVAILABLE");
+    assert.equal(plugin.hooks.size, 0);
+    plugin.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("DSH plugin still fails closed for tool-bearing streams without a workspace", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-aux-tools-"));
+  try {
+    const ctx = fakeCtx();
+    const plugin = dshPlugin.createDshPlugin(ctx, {
+      env: {
+        [DSH_ENFORCE_PROJECTS_ENV]: CWD,
+        SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+        SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+      },
+    });
+    let upstreamCalled = false;
+    const output = await collect(ctx.handlers.get("llm/stream")(
+      {
+        sessionId: "dshmarket",
+        messages: [{ role: "user", content: "read README.md" }],
+        tools: [{ name: "read" }],
+      },
+      () => {
+        upstreamCalled = true;
+        return textStream("should not run");
+      },
+    ));
+    assert.equal(upstreamCalled, false);
+    assert.equal(output.length, 1);
+    assert.equal(output[0].type, "finish");
+    assert.equal(output[0].reason.kind, "error");
+    assert.equal(output[0].reason.failure.code, "SUPERVISOR_WORKSPACE_UNAVAILABLE");
+    assert.equal(output[0].reason.failure.retryable, false);
+    plugin.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("DSH plugin keeps main tool request when same-session title stream interleaves", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-title-"));
   try {
