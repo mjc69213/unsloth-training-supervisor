@@ -92,6 +92,49 @@
   SUPERVISOR_DSH_HOST_VERSION=0.3.0-rc.4
   ```
 
+### DSH 受信 TTSR 规则目录
+
+DSH 上游没有内置 TTSR 引擎；本包的 DSH 接入是在 DSH 官方原生 hook 上执行
+Supervisor 的受信 TTSR（`llm/stream` 保护流、`tools/pre-execute` 拦工具）。
+规则只从独立的 DSH 目录读取，不自动借用 OMP/Pi 目录、配置或用户/模型/工具
+输出：
+
+- 规则目录：`$DSH_HOME/agent/rules`（未设置 `DSH_HOME` 时为
+  `~/.dsh/agent/rules`；Windows 通常为
+  `C:/Users/<user>/.dsh/agent/rules`）。
+- 文件：仅目录内 `.md` 普通文件；符号链接必须仍指向该目录内部；忽略以 `_`
+  或 `.` 开头的文件，以及 `disabled: true` / `enabled: false` / 空正文规则。
+- 支持受信 frontmatter：`condition`（字符串或列表，任一命中）、`scope`
+  （含 `tool:<name>` 与括号内路径 glob）、`globs`、`interruptMode`
+  （`always`/`never`/`prose-only`/`tool-only`）、`repeatMode`
+  （`once`/`after-gap`/`always`，默认 `once`）、`repeatGap`。
+- 与原生 Pi/OMP 对齐：条件列表为 OR；`tool:write` 的 `condition` 只匹配写入
+  `content`，路径仍由 `scope` 括号 glob / `globs` 单独约束。命中
+  `always`（或适用作用域）时 `tools/pre-execute` 返回带规则 ID 的 deny，
+  `llm/stream` 返回带规则 ID 的阻断 finish；`never` 不中断；同一规则按
+  `repeatMode` 在单轮/跨轮抑制重复投递。
+- 诊断与安全：可读空目录为 `ok`（可形成真空快照）；目录缺失、不可读、规则
+  条件正则非法、YAML 块标量条件（如 `condition: |`）、`astCondition` /
+  `question` 规则、非法 `interruptMode`/`repeatMode` 等返回
+  `unavailable` 并记录 warnings，不伪造 complete。显式配置的损坏路径按
+  fail-closed 处理；未安装规则目录的旧 DSH 版本不会自动借用其他宿主目录。
+- 生产部署必须预先创建并填充实际的
+  `$DSH_HOME/agent/rules` 目录；规则示例：
+
+```markdown
+---
+description: Block forbidden token in write content
+condition:
+  - 'never-match-xyz'
+  - 'forbidden\s+token'
+scope: 'tool:write'
+globs: '**/*.txt'
+interruptMode: always
+repeatMode: always
+---
+Do not write the forbidden token.
+```
+
 ## 配置
 
 强制执行默认关闭。仅对显式指定的项目路径启用（绝对路径，或与宿主规范化后的

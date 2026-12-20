@@ -475,6 +475,7 @@ export function createProductionEnforceHook({
   sessionId,
   verifyRule,
   makeStreamFilter,
+  streamFilterOptions = null,
   extraMeta = {},
   cwd = process.cwd(),
   env = process.env,
@@ -661,6 +662,7 @@ export function createProductionEnforceHook({
           maxRetries: 1,
           log: safeLog,
           ...(activeGate ? { gate: activeGate } : {}),
+          ...(streamFilterOptions ?? {}),
         });
       } catch (error) {
         const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
@@ -688,6 +690,7 @@ export function createProductionEnforceHook({
           maxRetries: 1,
           log: safeLog,
           ...(activeGate ? { gate: activeGate } : {}),
+          ...(streamFilterOptions ?? {}),
         });
       } catch (error) {
         const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
@@ -772,6 +775,7 @@ export function createProductionEnforceHook({
           },
         },
         ...(activeGate ? { gate: activeGate } : {}),
+        ...(streamFilterOptions ?? {}),
       });
     } catch (error) {
       const gated = gateAfterFailOpen("hook_prepare_failed", safeErrorCode(error));
@@ -799,6 +803,7 @@ export function createProductionEnforceHook({
     wrap,
     close,
     failOpen,
+    logEvent: safeLog,
     meta: {
       host,
       contract_version: contractVersion,

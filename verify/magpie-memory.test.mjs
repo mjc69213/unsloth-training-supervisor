@@ -747,3 +747,93 @@ test("Pi provider uses official CLI from actual cwd and verifies project key", a
     assert.equal(call.options.shell, undefined);
   }
 });
+
+test("DSH provider loads live records and preserves published memory on fallback", async () => {
+  const baseCatalog = {
+    entries: [
+      {
+        id: "mem.pub.old", source: "magpie_memory", title: "profile",
+        text: "旧发布块正文", priority: 600, scope: ["request", "context"],
+      },
+      {
+        id: "r-agents", source: "agents_md", title: "agents",
+        text: "保留规则", priority: 10, scope: ["context"],
+      },
+    ],
+  };
+  const calls = [];
+  const provider = createMagpieMemoryCatalogProvider({
+    host: "dsh",
+    cwd: "D:\\Work\\DshDemo",
+    env: {},
+    cliExecutor: async (args, options) => {
+      calls.push({ args, options });
+      if (args[1] === "memory_context") {
+        return {
+          ok: true,
+          stdout: contextEnvelope({
+            key: "git:github.com/example/dsh-demo",
+            scope: "project:git:github.com/example/dsh-demo",
+          }),
+        };
+      }
+      if (args[args.indexOf("--scope") + 1] === "global") {
+        return {
+          ok: true,
+          stdout: envelope(
+            "[m_dsh1] rule, global, 2026-12-15T10:00:00Z: 合成全局规则\n(looked in: global)",
+          ),
+        };
+      }
+      return { ok: true, stdout: envelope("(looked in: project)") };
+    },
+    limit: 50,
+  });
+  const result = await provider("dsh", { cwd: "D:\\Work\\DshDemo\\nested" });
+  assert.equal(result.ok, true);
+  assert.equal(result.status, "ok");
+  assert.equal(result.project_key_verified, true);
+  assert.equal(result.project_key, "git:github.com/example/dsh-demo");
+  assert.equal(result.scope, "global+project");
+  assert.equal(result.records.length, 1);
+  assert.equal(result.records[0].id, "m_dsh1");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[0].options.cwd, "D:\\Work\\DshDemo\\nested");
+  assert.equal(calls[0].options.shell, undefined);
+  const merged = mergeMemoryCatalogIntoRuleCatalog(baseCatalog, result);
+  assert.equal(merged.memory_catalog.applied, true);
+  assert.equal(merged.memory_catalog.count, 1);
+  assert.equal(merged.entries.some((entry) => entry.id === "mem.m_dsh1" &&
+    entry.source === "magpie_memory"), true);
+  assert.equal(merged.entries.some((entry) => entry.id === "mem.pub.old"), false);
+  assert.equal(merged.entries.some((entry) => entry.id === "r-agents"), true);
+
+  const failingProvider = createMagpieMemoryCatalogProvider({
+    host: "dsh",
+    cwd: "D:\\Work\\DshDemo",
+    env: {},
+    cliExecutor: async () => ({ ok: false, error: "memory_cli_failed" }),
+  });
+  const failed = await failingProvider("dsh", { cwd: "D:\\Work\\DshDemo" });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.status, "fallback");
+  const fallbackMerged = mergeMemoryCatalogIntoRuleCatalog(baseCatalog, failed);
+  assert.deepEqual(fallbackMerged.entries, baseCatalog.entries);
+  assert.equal(fallbackMerged.memory_catalog.applied, false);
+  assert.equal(fallbackMerged.memory_catalog.status, "fallback");
+
+  let mismatchCalls = 0;
+  const mismatched = createMagpieMemoryCatalogProvider({
+    host: "dsh",
+    env: {},
+    cliExecutor: async () => {
+      mismatchCalls += 1;
+      return { ok: true, stdout: envelope("(looked in: global)") };
+    },
+  });
+  const mismatch = await mismatched("omp");
+  assert.equal(mismatch.ok, false);
+  assert.equal(mismatch.status, "disabled");
+  assert.equal(mismatch.reason, "host_not_enabled");
+  assert.equal(mismatchCalls, 0);
+});

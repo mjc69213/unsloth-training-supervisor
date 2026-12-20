@@ -65,8 +65,11 @@ export const DECISION_REASONS = Object.freeze({
 
 const RULE_ENFORCE_HINT =
   /(必须|不得|禁止|一律|只能|只走|先|勿|不要|立即|保持|保留|确认|避免|强制|铁律|红线|走|用|读|写|跑)|\b(?:must(?:\s+not)?|shall(?:\s+not)?|should\s+not|never|do\s+not|don['’]t|cannot|can['’]t|forbidden|prohibited)\b/iu;
-const MAGPIE_BEGIN = /<!--\s*magpie:begin\b[^>]*-->/u;
-const MAGPIE_END = /<!--\s*magpie:end\b[^>]*-->/u;
+// Only a comment that occupies the whole trimmed line is a block boundary;
+// inline mentions of the marker syntax (e.g. prose or backticked examples)
+// must never open or close a published block.
+const MAGPIE_BEGIN_LINE = /^<!--\s*magpie:begin\b[^>]*-->$/u;
+const MAGPIE_END_LINE = /^<!--\s*magpie:end\b[^>]*-->$/u;
 const MAGPIE_MEMORY_ID = /(?:m_[a-z0-9_]+|mem:[a-z0-9_]+)/giu;
 const REPO_RULES_BLOCK = /<repo-rules\b[^>]*>[\s\S]*?<\/repo-rules>/gu;
 const REPO_FILE = /<file\s+path=(["'])(.*?)\1\s*>([\s\S]*?)<\/file>/gu;
@@ -193,12 +196,12 @@ function parseSourceClauses(content, { enforceAgents = true, enforceMagpie = fal
       continue;
     }
     if (fenced) continue;
-    if (MAGPIE_BEGIN.test(trimmed)) {
+    if (MAGPIE_BEGIN_LINE.test(trimmed)) {
       flush();
       inMagpie = true;
       continue;
     }
-    if (MAGPIE_END.test(trimmed)) {
+    if (MAGPIE_END_LINE.test(trimmed)) {
       flush();
       inMagpie = false;
       continue;
@@ -361,12 +364,12 @@ function publishedKindByLine(content) {
       continue;
     }
     if (fenced) continue;
-    if (MAGPIE_BEGIN.test(trimmed)) {
+    if (MAGPIE_BEGIN_LINE.test(trimmed)) {
       inMagpie = true;
       currentKind = null;
       continue;
     }
-    if (MAGPIE_END.test(trimmed)) {
+    if (MAGPIE_END_LINE.test(trimmed)) {
       inMagpie = false;
       currentKind = null;
       continue;
@@ -424,12 +427,12 @@ export function stripMagpiePublishedBlocks(content) {
       output.push(inMagpie ? "" : line.text);
       continue;
     }
-    if (!fenced && MAGPIE_BEGIN.test(trimmed)) {
+    if (!fenced && MAGPIE_BEGIN_LINE.test(trimmed)) {
       inMagpie = true;
       output.push("");
       continue;
     }
-    if (!fenced && MAGPIE_END.test(trimmed)) {
+    if (!fenced && MAGPIE_END_LINE.test(trimmed)) {
       inMagpie = false;
       output.push("");
       continue;

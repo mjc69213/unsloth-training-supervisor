@@ -5,6 +5,7 @@ import {
   buildOnDemandRuleIndex,
   buildVerifiedReminder,
   planOnDemandRules,
+  stripMagpiePublishedBlocks,
   transformOmpSystemPrompt,
   transformPiSystemPromptOptions,
 } from "../src/on-demand-rules.mjs";
@@ -60,6 +61,40 @@ const OTHER_AGENTS = [
   `- ${OTHER_RULE_TEXT}`,
   "其他文件中的相同文本不得被全局替换。",
 ].join("\n");
+
+test("inline marker mentions do not open or close a published Magpie block", () => {
+  const inlineNote = "说明：文中提及 `<!-- magpie:begin · ... -->` 至 `<!-- magpie:end -->` 的写法只是示例。";
+  const outsideRule = "- 必须在修改后运行 node --check，合成标记 SYN_INLINE_MARKER_9a1b。";
+  const publishedRule = "- 必须记录已发布记忆，合成标记 m_syn_inline_1。";
+  const tailRule = "- 尾部规则：不得删除这段真正的尾部规则，合成标记 SYN_INLINE_TAIL_2c3d。";
+  const content = [
+    "# Inline marker",
+    inlineNote,
+    "## Rules",
+    outsideRule,
+    "<!-- magpie:begin · written by magpie from its Library -->",
+    "## Memory",
+    publishedRule,
+    "<!-- magpie:end -->",
+    tailRule,
+  ].join("\n");
+
+  const stripped = stripMagpiePublishedBlocks(content);
+  assert.equal(stripped.split("\n").length, content.split("\n").length, "line count stays stable");
+  assert.equal(stripped.includes(inlineNote), true, "inline explanation survives");
+  assert.equal(stripped.includes(outsideRule), true, "rule after inline explanation is not swallowed");
+  assert.equal(stripped.includes(publishedRule), false, "real published block is blanked");
+  assert.equal(stripped.includes(tailRule), true, "rule after real end marker survives");
+
+  const index = buildOnDemandRuleIndex({
+    host: "omp",
+    sources: [{ kind: "agents_md", path: USER_PATH, layer: "user", content }],
+  });
+  const outside = index.entries.find((entry) => entry.text.includes("SYN_INLINE_MARKER_9a1b"));
+  const published = index.entries.find((entry) => entry.text.includes("m_syn_inline_1"));
+  assert.equal(outside?.origin, "agents_file");
+  assert.equal(published?.origin, "magpie_published_block");
+});
 
 const STICKY_CONTENT = [
   "# Sticky RULES",

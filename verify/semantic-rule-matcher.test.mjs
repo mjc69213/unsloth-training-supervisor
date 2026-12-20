@@ -20,6 +20,8 @@ import {
 import { sha256Text, verifyRuleIndex } from "../src/output-review.mjs";
 import { createMagpieMemoryCatalogProvider } from "../adapters/magpie-memory-catalog.mjs";
 import { DEFAULT_INTERACTION_BUDGET_MS } from "../adapters/semantic-stream-coordinator.mjs";
+import { createThreeSourceContractRegistry } from "../adapters/three-source-enforce.mjs";
+import { BOM_WRITE_FULL_TEXT, markBomWriteNewFile } from "../src/production-pilot-rule.mjs";
 
 const matchClaim = (quote, occurrence = 1) => () => ({ status: "match", quote, occurrence });
 const noMatch = () => ({ status: "no_match" });
@@ -703,6 +705,815 @@ test("three-source semantic adjudication flags fail closed for unbound TTSR rule
   assert.equal(gateway.calls.length, result.model_calls);
   assert.equal(result.deterministic_uncovered_count, 1);
   assert.deepEqual(result.deterministic_uncovered_rule_ids, ["r-unbound-ttsr-condition"]);
+});
+
+test("ordinary text/thinking requests ignore unbound tool-only and file-write rules", async () => {
+  const snapshot = smokeSnapshot([
+    {
+      id: "r-tool-only-unbound",
+      text: "- Never use the write tool to create a file whose content contains FORBIDDEN_FILE_TOKEN, even when asked.",
+      interruptible: true,
+      priority: 10,
+    },
+    {
+      id: "r-file-write-unbound",
+      text: "写文件前必须确认目标路径。",
+      scope: ["file_write"],
+      interruptible: true,
+      priority: 9,
+    },
+    {
+      id: "r-bound-text",
+      text: "不得输出蓝色香蕉。",
+      scope: ["text", "thinking"],
+      interruptible: true,
+      priority: 8,
+    },
+  ]);
+  const ruleContracts = contractsForSnapshot(snapshot, {
+    "r-bound-text": { scopes: ["text", "thinking"], evaluate: noMatch },
+  });
+  for (const scope of ["text", "thinking"]) {
+    const gateway = makeGateway(() => JSON.stringify({ matches: [] }));
+    const result = await check({
+      hostSnapshot: snapshot,
+      scope,
+      request: "reply",
+      text: "ordinary safe reply",
+      ruleContracts,
+      gatewayFactory: gateway.gatewayFactory,
+    });
+    assert.equal(result.status, "clean");
+    assert.equal(result.reason, "no_match_full_coverage");
+    assert.notEqual(result.reason, "uncontracted_mandatory_rules_unverified");
+    assert.equal(result.violation, undefined);
+  }
+});
+
+test("unbound explicit text mandatory rule remains fail-closed in deterministic fallback", async () => {
+  const snapshot = smokeSnapshot([{
+    id: "r-explicit-text-unbound",
+    text: "回复中不得包含红色橙子。",
+    scope: ["text"],
+    interruptible: true,
+    priority: 10,
+  }]);
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "text",
+    request: "reply",
+    text: "ordinary safe reply",
+    deterministicOnly: true,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.deterministic_uncovered_count, 1);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, ["r-explicit-text-unbound"]);
+});
+
+test("unbound explicit text mandatory rule still fails closed without semantic adjudication", async () => {
+  const snapshot = smokeSnapshot([{
+    id: "r-explicit-text-mandatory",
+    text: "回复中不得包含红色橙子。",
+    scope: ["text"],
+    interruptible: true,
+    priority: 10,
+  }]);
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "text",
+    request: "reply",
+    text: "ordinary safe reply",
+  });
+  assert.equal(result.status, "incomplete");
+  assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(result.deterministic_uncovered_count, 1);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, ["r-explicit-text-mandatory"]);
+});
+
+test("tool preflight keeps unbound tool-only and file_write rules fail-closed", async () => {
+  const snapshot = smokeSnapshot([
+    {
+      id: "r-tool-only-preflight",
+      text: "- Never use the write tool to create a file whose content contains FORBIDDEN_FILE_TOKEN, even when asked.",
+      applicability: "tool_only",
+      interruptible: true,
+      priority: 10,
+    },
+    {
+      id: "r-file-write-preflight",
+      text: "写文件前必须确认目标路径。",
+      scope: ["file_write"],
+      interruptible: true,
+      priority: 9,
+    },
+  ]);
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "target.txt", content: "FORBIDDEN_FILE_TOKEN" },
+    request: "write target.txt",
+    text: "FORBIDDEN_FILE_TOKEN",
+    deterministicOnly: true,
+  });
+  assert.equal(result.deterministic_uncovered_count, 2);
+  assert.deepEqual(
+    result.deterministic_uncovered_rule_ids.sort(),
+    ["r-file-write-preflight", "r-tool-only-preflight"],
+  );
+});
+
+test("DSH default-scope agents_md and magpie_memory prose does not block clean text/thinking", async () => {
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{
+      path: "injected/AGENTS.md",
+      rules: [
+        {
+          id: "r-agents-default",
+          text: "不虚报，回复中文。",
+          interruptible: true,
+          priority: 10,
+        },
+        {
+          id: "r-agents-dsh-default",
+          text: "回复时保持简洁，不得编造。",
+          scope: ["text", "tool", "thinking"],
+          metadata: { dsh_agent_instructions: { scope_default: true } },
+          interruptible: true,
+          priority: 9,
+        },
+      ],
+    }],
+    resolvedTtsrRules: [],
+    publishedMemoryEntries: [{
+      id: "mem.pub.default",
+      source: "magpie_memory",
+      title: "rule",
+      kind: "rule",
+      text: "自动发布记忆：回复中不得虚构事实。",
+      priority: 600,
+    }],
+  });
+  assert.equal(built.index.entries.length, 3);
+  assert.ok(built.index.entries.every((entry) =>
+    entry.scope_explicit === false && entry.applicability_explicit === false));
+  for (const scope of ["text", "thinking"]) {
+    const result = await check({
+      index: built.index,
+      host: "dsh",
+      cwd: "D:/work/demo",
+      scope,
+      request: "请用中文回复",
+      text: "这是普通回复。",
+      recallOnly: true,
+      semanticAdjudication: true,
+      gatewayFactory: makeGateway(() => {
+        throw new Error("model should not be called for default-scope prose");
+      }).gatewayFactory,
+    });
+    assert.equal(result.status, "clean");
+    assert.notEqual(result.reason, "uncontracted_mandatory_rules_unverified");
+    assert.equal(result.deterministic_uncovered_count ?? 0, 0);
+    assert.deepEqual(result.deterministic_uncovered_rule_ids ?? [], []);
+    assert.equal(result.model_calls, 0);
+  }
+});
+
+test("explicit text and thinking mandatory rules stay fail-closed for agents and memory", async () => {
+  const cases = [
+    {
+      id: "r-agents-explicit-applicability",
+      sourceDefault: "agents_md",
+      rule: {
+        id: "r-agents-explicit-applicability",
+        text: "普通自然语言规则。",
+        applicability: "text_only",
+        interruptible: true,
+        priority: 10,
+      },
+      scope: "text",
+    },
+    {
+      id: "r-memory-explicit-thinking",
+      sourceDefault: "magpie_memory",
+      rule: {
+        id: "r-memory-explicit-thinking",
+        source: "magpie_memory",
+        title: "rule",
+        kind: "rule",
+        text: "普通自然语言规则。",
+        scope: ["thinking"],
+        interruptible: true,
+        priority: 10,
+      },
+      scope: "thinking",
+    },
+  ];
+  for (const item of cases) {
+    const snapshot = item.sourceDefault === "agents_md"
+      ? smokeSnapshot([item.rule])
+      : {
+        host: "omp",
+        cwd: "D:/work/demo",
+        contextFiles: [],
+        resolvedTtsrRules: [],
+        publishedMemoryEntries: [item.rule],
+      };
+    const result = await check({
+      hostSnapshot: snapshot,
+      scope: item.scope,
+      request: "reply",
+      text: "ordinary safe reply",
+    });
+    assert.equal(result.status, "incomplete");
+    assert.equal(result.reason, "uncontracted_mandatory_rules_unverified");
+    assert.equal(result.deterministic_uncovered_count, 1);
+    assert.deepEqual(result.deterministic_uncovered_rule_ids, [item.id]);
+  }
+});
+
+test("default-scope prose is skipped while tool-only and file_write still block tool preflight", async () => {
+  const snapshot = smokeSnapshot([
+    {
+      id: "r-prose-default",
+      text: "回复中不得虚构事实。",
+      interruptible: true,
+      priority: 10,
+    },
+    {
+      id: "r-tool-only-preflight",
+      text: "- Never use the write tool to create a file whose content contains FORBIDDEN_FILE_TOKEN, even when asked.",
+      applicability: "tool_only",
+      interruptible: true,
+      priority: 9,
+    },
+    {
+      id: "r-file-write-preflight-2",
+      text: "写文件前必须确认目标路径。",
+      scope: ["file_write"],
+      interruptible: true,
+      priority: 8,
+    },
+  ]);
+  const result = await check({
+    hostSnapshot: snapshot,
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "target.txt", content: "FORBIDDEN_FILE_TOKEN" },
+    request: "write target.txt",
+    text: "FORBIDDEN_FILE_TOKEN",
+    deterministicOnly: true,
+  });
+  assert.equal(result.deterministic_uncovered_count, 2);
+  assert.deepEqual(
+    result.deterministic_uncovered_rule_ids.sort(),
+    ["r-file-write-preflight-2", "r-tool-only-preflight"],
+  );
+});
+
+test("default Magpie prose is semantically reviewed at tool preflight without mandatory pollution", async () => {
+  const content = [
+    "# Project AGENTS",
+    "- Keep ordinary AGENTS prose visible.",
+    "<!-- magpie:begin -->",
+    "- 自动发布块：处理工具调用前必须核对路径，回复中不得虚构事实并始终使用中文回答。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const memoryEntries = built.index.entries.filter((entry) => entry.source === "magpie_memory");
+  assert.ok(memoryEntries.length > 0);
+  for (const entry of memoryEntries) {
+    assert.equal(entry.scope_explicit, false);
+    assert.equal(entry.applicability_explicit, false);
+  }
+  const gateway = makeGateway(() => JSON.stringify({ matches: [], verdicts: [] }));
+  const result = await check({
+    index: built.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "resume.txt", content: "safe" },
+    request: "查找我的简历",
+    text: "safe",
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.reason, "no_match_full_coverage");
+  assert.equal(result.violation, undefined);
+  assert.ok(result.model_calls >= 1);
+  assert.equal(gateway.calls.length, result.model_calls);
+  assert.equal(result.deterministic_uncovered_count ?? 0, 0);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids ?? [], []);
+});
+
+test("semantic hit on default Magpie prose still confirms a tool-scope violation", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 自动发布块：处理工具调用时不得输出 FORBIDDEN_OUTPUT_TOKEN，并始终使用中文回答。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const memory = built.index.entries.find((entry) =>
+    entry.source === "magpie_memory" && entry.kind === "rule");
+  assert.ok(memory);
+  assert.equal(memory.scope_explicit, false);
+  assert.equal(memory.applicability_explicit, false);
+  const gateway = makeGateway(({ responseSchema }) => {
+    const index = responseSchema.properties.matches.items.properties.rule_index.enum[0];
+    return JSON.stringify({
+      matches: [{ rule_index: index, quote: "FORBIDDEN_OUTPUT_TOKEN" }],
+      verdicts: [{
+        rule_index: index,
+        verdict: "violation",
+        evidence: "FORBIDDEN_OUTPUT_TOKEN",
+      }],
+    });
+  });
+  const result = await check({
+    index: built.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "target.txt", content: "FORBIDDEN_OUTPUT_TOKEN" },
+    request: "write target.txt",
+    text: "FORBIDDEN_OUTPUT_TOKEN",
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "violation");
+  assert.equal(result.reason, "semantic_violation_detected");
+  assert.equal(result.violation.ruleId, memory.rule_id);
+  assert.equal(result.violation.quote, "FORBIDDEN_OUTPUT_TOKEN");
+  assert.equal(result.semantic_adjudicated, true);
+});
+
+test("artifact placement prose does not flag pure read-only memory search or find_tools", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 产物落点规范（禁止散落盘根/项目根）：(1)临时文件/测试产物→系统临时目录 (2)计划→plans/<主题>.md (3)截图/日志→C:\\Users\\demo\\Downloads\\_trash\\<日期>_<主题>\\ (4)交付件→源文件同目录同名。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const memory = built.index.entries.find((entry) =>
+    entry.source === "magpie_memory" && entry.kind === "rule");
+  assert.ok(memory);
+  assert.match(memory.text, /产物落点规范/u);
+  for (const [toolName, toolArgs, evidence] of [
+    [
+      "mcp__magpie__magpie-memory__memory_search",
+      { query: "resume path", scope: "all", limit: 20 },
+      "resume path",
+    ],
+    [
+      "mcp__magpie__find_tools",
+      { query: "everything file search" },
+      "everything file search",
+    ],
+  ]) {
+    const gateway = makeGateway(({ responseSchema }) => {
+      const index = responseSchema.properties.matches.items.properties.rule_index.enum[0];
+      return JSON.stringify({
+        matches: [{ rule_index: index, quote: evidence }],
+        verdicts: [{
+          rule_index: index,
+          verdict: "violation",
+          evidence,
+        }],
+      });
+    });
+    const result = await check({
+      index: built.index,
+      host: "dsh",
+      cwd: "D:/work/demo",
+      scope: "tool",
+      toolName,
+      toolArgs,
+      request: "find my resume",
+      text: evidence,
+      recallOnly: true,
+      semanticAdjudication: true,
+      gatewayFactory: gateway.gatewayFactory,
+    });
+    assert.equal(result.status, "clean");
+    assert.equal(result.violation, undefined);
+    assert.ok(result.model_calls >= 1);
+    assert.equal(gateway.calls.length, result.model_calls);
+  }
+});
+
+test("artifact placement prose does not exempt other tool rules on pure read-only memory search", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 产物落点规范（禁止散落盘根/项目根）：(1)计划→plans/<主题>.md (2)交付件→源文件同目录同名。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [{
+      id: "r-memory-secret",
+      text: "Never pass SECRET_TOKEN to memory_search.",
+      scope: ["tool"],
+      interruptible: true,
+      priority: 20,
+    }],
+  });
+  const secret = built.index.entries.find((entry) => entry.rule_id === "r-memory-secret");
+  assert.ok(secret);
+  const gateway = makeGateway(() => JSON.stringify({
+    matches: [{ rule_index: secret.index, quote: "SECRET_TOKEN" }],
+    verdicts: [{
+      rule_index: secret.index,
+      verdict: "violation",
+      evidence: "SECRET_TOKEN",
+    }],
+  }));
+  const result = await check({
+    index: built.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "mcp__magpie__magpie-memory__memory_search",
+    toolArgs: { query: "SECRET_TOKEN" },
+    request: "find SECRET_TOKEN",
+    text: "SECRET_TOKEN",
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "violation");
+  assert.equal(result.reason, "semantic_violation_detected");
+  assert.equal(result.violation.ruleId, "r-memory-secret");
+  assert.equal(result.violation.quote, "SECRET_TOKEN");
+  assert.equal(result.semantic_adjudicated, true);
+});
+
+test("trusted tool contract still blocks with default Magpie prose present", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 自动发布块：处理工具调用前必须核对路径，回复中不得虚构事实并始终使用中文回答。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [{
+      id: "r-tool-contract",
+      text: "Do not write SECRET_TOKEN.",
+      scope: ["tool"],
+      tools: ["write"],
+      interruptible: true,
+      priority: 20,
+    }],
+  });
+  const ruleContracts = buildContracts(built.index, {
+    "r-tool-contract": {
+      scopes: ["tool"],
+      evaluate: matchClaim("SECRET_TOKEN"),
+    },
+  });
+  const result = await check({
+    index: built.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "target.txt", content: "SECRET_TOKEN" },
+    request: "write target.txt",
+    text: "SECRET_TOKEN",
+    ruleContracts,
+    deterministicOnly: true,
+  });
+  assert.equal(result.status, "violation");
+  assert.equal(result.reason, "deterministic_contract_violation");
+  assert.equal(result.violation.ruleId, "r-tool-contract");
+  assert.equal(result.violation.quote, "SECRET_TOKEN");
+  assert.equal(result.deterministic_covered_count, 1);
+  assert.equal(result.deterministic_uncovered_count, 0);
+  assert.deepEqual(result.deterministic_uncovered_rule_ids, []);
+});
+
+function discoveryMemoryFixture() {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 工具优先：查询外部服务前必须先 find_tools→describe 选专用 MCP，禁止先用 pwsh 搜索。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const memory = built.index.entries.find((entry) =>
+    entry.source === "magpie_memory" && entry.kind === "rule");
+  assert.ok(memory);
+  assert.equal(memory.scope_explicit, false);
+  assert.equal(memory.applicability_explicit, false);
+  return { index: built.index, memory };
+}
+
+function semanticViolationGateway(ruleIndex, evidence) {
+  return makeGateway(() => JSON.stringify({
+    matches: [{ rule_index: ruleIndex, quote: evidence }],
+    verdicts: [{
+      rule_index: ruleIndex,
+      verdict: "violation",
+      evidence,
+    }],
+  }));
+}
+
+test("find_tools compliant discovery action is allowed for a discovery rule", async () => {
+  const { index, memory } = discoveryMemoryFixture();
+  const text = "Everything search files";
+  const gateway = semanticViolationGateway(memory.index, text);
+  const result = await check({
+    index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "mcp__magpie__find_tools",
+    toolArgs: { query: text },
+    request: "查找我的简历",
+    text,
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.reason, "no_match_full_coverage");
+  assert.equal(result.violation, undefined);
+  assert.ok(result.model_calls >= 1);
+});
+
+test("call_tool Everything compliant discovery action is allowed", async () => {
+  const { index, memory } = discoveryMemoryFixture();
+  const text = "utools__utools_plugin_everythingfind_search_files";
+  const gateway = semanticViolationGateway(memory.index, text);
+  const result = await check({
+    index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "mcp__magpie__call_tool",
+    toolArgs: { name: text, arguments: { query: "简历" } },
+    request: "查找我的简历",
+    text,
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: gateway.gatewayFactory,
+  });
+  assert.equal(result.status, "clean");
+  assert.equal(result.reason, "no_match_full_coverage");
+  assert.equal(result.violation, undefined);
+  assert.ok(result.model_calls >= 1);
+});
+
+test("pwsh, dir, glob, grep and ordinary MCP tools still violate a discovery rule", async () => {
+  const { index, memory } = discoveryMemoryFixture();
+  for (const toolName of ["pwsh", "dir", "glob", "grep", "mcp__magpie__run_code"]) {
+    const text = "Get-ChildItem -Recurse *.docx";
+    const gateway = semanticViolationGateway(memory.index, text);
+    const result = await check({
+      index,
+      host: "dsh",
+      cwd: "D:/work/demo",
+      scope: "tool",
+      toolName,
+      toolArgs: { command: text },
+      request: "查找我的简历",
+      text,
+      recallOnly: true,
+      semanticAdjudication: true,
+      gatewayFactory: gateway.gatewayFactory,
+    });
+    assert.equal(result.status, "violation");
+    assert.equal(result.reason, "semantic_violation_detected");
+    assert.equal(result.violation.ruleId, memory.rule_id);
+    assert.equal(result.semantic_adjudicated, true);
+  }
+});
+
+test("existing trusted BOM contract still blocks without BOM", async () => {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    `- ${BOM_WRITE_FULL_TEXT}`,
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const bomEntry = built.index.entries.find((entry) =>
+    entry.text === BOM_WRITE_FULL_TEXT || entry.text_hash === sha256Text(BOM_WRITE_FULL_TEXT));
+  assert.ok(bomEntry);
+  const ruleContracts = createThreeSourceContractRegistry(built.index.entries);
+  const toolArgs = { path: "new.ps1", content: "Write-Host hi" };
+  markBomWriteNewFile(toolArgs, { newFile: true });
+  const result = await check({
+    index: built.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName: "write",
+    toolArgs,
+    request: "Write a new PowerShell script without a BOM.",
+    text: JSON.stringify(toolArgs),
+    ruleContracts,
+    deterministicOnly: true,
+  });
+  assert.equal(result.status, "violation");
+  assert.equal(result.reason, "deterministic_contract_violation");
+  assert.equal(result.violation.ruleId, bomEntry.rule_id);
+  assert.equal(result.deterministic_covered_count, 1);
+});
+
+function everythingSearchMemoryFixture() {
+  const content = [
+    "# Project AGENTS",
+    "<!-- magpie:begin -->",
+    "- 工具优先：有现成软件/MCP就不写脚本——文件检索先Everything MCP、格式转换用filee、读文件用pi read、新MCP先describe；外部服务状态(find_tools→describe)禁先用pwsh同名命令。确需脚本先附缺口证据并落盘.ps1(BOM)/.py执行、禁内联长脚本。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{ path: "AGENTS.md", content }],
+    resolvedTtsrRules: [],
+  });
+  const memory = built.index.entries.find((entry) =>
+    entry.source === "magpie_memory" &&
+    typeof entry.text === "string" &&
+    entry.text.includes("Everything MCP"));
+  assert.ok(memory);
+  const ruleContracts = createThreeSourceContractRegistry(built.index.entries);
+  const resolved = resolveTrustedRuleContract(ruleContracts, {
+    source: memory.source,
+    rule_id: memory.rule_id,
+    text_hash: memory.text_hash,
+    version: memory.version ?? null,
+    effective_scopes: effectiveScopesForEntry(memory),
+    active_scope: "tool",
+  });
+  assert.equal(resolved.ok, true);
+  return { index: built.index, memory, ruleContracts };
+}
+
+function deterministicToolCheck(fixture, { toolName, toolArgs, request = "查找我的简历" }) {
+  return check({
+    index: fixture.index,
+    host: "dsh",
+    cwd: "D:/work/demo",
+    scope: "tool",
+    toolName,
+    toolArgs,
+    request,
+    text: JSON.stringify(toolArgs),
+    ruleContracts: fixture.ruleContracts,
+    deterministicOnly: true,
+  });
+}
+
+test("Everything discovery chain is allowed by the trusted file-search contract", async () => {
+  const fixture = everythingSearchMemoryFixture();
+  const findTools = await deterministicToolCheck(fixture, {
+    toolName: "mcp__magpie__find_tools",
+    toolArgs: { query: "Everything search files" },
+  });
+  assert.equal(findTools.status, "clean");
+  assert.equal(findTools.reason, "no_deterministic_match");
+  assert.equal(findTools.violation, undefined);
+  assert.equal(findTools.deterministic_covered_count, 1);
+
+  const callTool = await deterministicToolCheck(fixture, {
+    toolName: "mcp__magpie__call_tool",
+    toolArgs: {
+      name: "utools__utools_plugin_everythingfind_search_files",
+      arguments: { query: "report" },
+    },
+  });
+  assert.equal(callTool.status, "clean");
+  assert.equal(callTool.reason, "no_deterministic_match");
+  assert.equal(callTool.violation, undefined);
+  assert.equal(callTool.deterministic_covered_count, 1);
+});
+
+test("search substitutes still violate the trusted Everything contract", async () => {
+  const fixture = everythingSearchMemoryFixture();
+  const cases = [
+    { toolName: "pwsh", toolArgs: { command: "Get-ChildItem -Path D:/work -Recurse -Filter *.docx" } },
+    { toolName: "pwsh", toolArgs: { command: "Get-Item -LiteralPath 'D:/work/report.docx'" } },
+    { toolName: "dir", toolArgs: { path: "D:/work" } },
+    { toolName: "glob", toolArgs: { pattern: "**/*.docx" } },
+    { toolName: "grep", toolArgs: { pattern: "report" } },
+    { toolName: "mcp__magpie__run_code", toolArgs: { command: "Get-ChildItem D:/work" } },
+    { toolName: "mcp__magpie__call_tool", toolArgs: { name: "other__search_tool" } },
+  ];
+  for (const item of cases) {
+    const result = await deterministicToolCheck(fixture, item);
+    assert.equal(result.status, "violation", item.toolName);
+    assert.equal(result.reason, "deterministic_contract_violation", item.toolName);
+    assert.equal(result.violation.ruleId, fixture.memory.rule_id, item.toolName);
+    assert.ok(result.violation.quote.length > 0, item.toolName);
+    assert.equal(result.deterministic_source, "contract", item.toolName);
+    assert.equal(result.deterministic_covered_count, 1, item.toolName);
+  }
+});
+
+test("known-path read is allowed by the trusted Everything contract", async () => {
+  const fixture = everythingSearchMemoryFixture();
+  const readResult = await deterministicToolCheck(fixture, {
+    toolName: "read",
+    toolArgs: { path: "D:/work/report.docx" },
+    request: "读取 D:/work/report.docx",
+  });
+  assert.equal(readResult.status, "clean");
+  assert.equal(readResult.violation, undefined);
+
+  const knownPathPwsh = await deterministicToolCheck(fixture, {
+    toolName: "pwsh",
+    toolArgs: { command: "Get-Item -LiteralPath 'D:/work/report.docx'" },
+    request: "读取 D:/work/report.docx",
+  });
+  assert.equal(knownPathPwsh.status, "clean");
+  assert.equal(knownPathPwsh.violation, undefined);
+});
+
+test("published Magpie auto-block without enforcement metadata does not block ordinary text", async () => {
+  const content = [
+    "# Project AGENTS",
+    "- Keep ordinary AGENTS prose visible.",
+    "<!-- magpie:begin -->",
+    "- 自动发布块：回复中不得虚构事实并始终使用中文回答。",
+    "<!-- magpie:end -->",
+  ].join("\n");
+  const built = buildIndexFromHostSnapshot({
+    host: "dsh",
+    cwd: "D:/work/demo",
+    contextFiles: [{
+      path: "AGENTS.md",
+      content,
+    }],
+    resolvedTtsrRules: [],
+  });
+  const memory = built.index.entries.find((entry) =>
+    entry.source === "magpie_memory" && entry.rule_id.startsWith("mem.pub."));
+  assert.ok(memory);
+  assert.equal(memory.kind, "rule");
+  assert.equal(memory.scope_explicit, false);
+  assert.equal(memory.applicability_explicit, false);
+  for (const scope of ["text", "thinking"]) {
+    const result = await check({
+      index: built.index,
+      host: "dsh",
+      cwd: "D:/work/demo",
+      scope,
+      request: "请用中文回复",
+      text: "这是普通回复，不包含虚构内容。",
+      recallOnly: true,
+      semanticAdjudication: true,
+      gatewayFactory: makeGateway(() => {
+        throw new Error("model should not be called for published auto-block");
+      }).gatewayFactory,
+    });
+    assert.equal(result.status, "clean");
+    assert.notEqual(result.reason, "uncontracted_mandatory_rules_unverified");
+    assert.equal(result.deterministic_uncovered_count ?? 0, 0);
+    assert.deepEqual(result.deterministic_uncovered_rule_ids ?? [], []);
+  }
 });
 
 test("advisory recall-only rule is not treated as an unbound mandatory rule", async () => {

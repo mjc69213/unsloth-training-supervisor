@@ -3,6 +3,7 @@ import {
   createDshProductionEnforceHook,
   DSH_ENFORCE_PROJECTS_ENV,
 } from "../adapters/dsh-production-enforce.mjs";
+import { loadDshHostTtsrRules } from "../src/ttsr-rules-source.mjs";
 
 export const name = "supervisor-dsh";
 export const inject = ["agents", "llm", "tools"];
@@ -55,7 +56,9 @@ function sessionIdOf(value) {
     value?.sessionId,
     value?.sessionID,
     value?.agent?.session?.id,
+    value?.agent?.id,
     value?.agent?.sessionId,
+    value?.session?.id,
   );
 }
 
@@ -88,6 +91,7 @@ export function createDshPlugin(ctx, options = {}) {
     if (!hook) {
       hook = createDshProductionEnforceHook({
         ...options,
+        ttsrRulesLoader: options.ttsrRulesLoader ?? loadDshHostTtsrRules,
         ctx,
         cwd,
         env,
@@ -129,20 +133,25 @@ export function createDshPlugin(ctx, options = {}) {
       }
       return next();
     }
-    rememberRequest(sessionId, request);
+    // Auxiliary streams (for example dialog titles) run on the same session but
+    // do not schedule model tools. Keep the main request snapshot for pre-execute.
+    if (Array.isArray(request?.tools) && request.tools.length > 0) {
+      rememberRequest(sessionId, request);
+    }
     const hook = getHook(cwd);
     return hook.wrapDshStream({
       request,
       next,
       signal: request?.signal,
       resolvedTtsrRules: options.resolvedTtsrRules,
+      resolvedTtsrRulesStatus: options.resolvedTtsrRulesStatus,
     });
   });
 
   register("tools/pre-execute", async (exec, next, ...rest) => {
     if (disposed) return next();
     const sessionId = sessionIdOf(exec);
-    const cwd = firstCwd(resolveExecCwd(exec), options.cwd);
+    const cwd = firstCwd(resolveExecCwd(exec), resolveAgentCwd(ctx, sessionId), options.cwd);
     if (!cwd) {
       if (configuredButNoWorkspace()) {
         return {
@@ -169,6 +178,30 @@ export function createDshPlugin(ctx, options = {}) {
     // raw content; any enforcement decision happened in pre-execute.
     return next();
   });
+
+  function cleanupSession(payload, ...rest) {
+    if (disposed) return;
+    const candidates = [payload, ...rest];
+    for (const candidate of candidates) {
+      const sessionId = firstCwd(
+        candidate?.sessionId,
+        candidate?.sessionID,
+        candidate?.agent?.id,
+        candidate?.agent?.session?.id,
+        candidate?.session?.id,
+        candidate?.agentId,
+      );
+      if (!sessionId) continue;
+      lastRequestBySession.delete(sessionId);
+      for (const hook of hooks.values()) {
+        try { hook.clearSession?.(sessionId); } catch { /* ignore */ }
+      }
+    }
+  }
+
+  register("agent/turn-stopping", cleanupSession);
+  register("agent/error", cleanupSession);
+  register("agent/disposed", cleanupSession);
 
   function dispose() {
     if (disposed) return;

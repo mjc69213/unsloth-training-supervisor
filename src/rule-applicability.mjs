@@ -23,6 +23,8 @@ const TEXT_SCOPE_TOKENS = new Set([
 const TOOL_SCOPE_TOKENS = new Set([
   "tool", "tools", "tool_call", "tool_use", "tool-only", "tool_only",
   "toolonly", "tool-call", "pre_execution", "execution",
+  "file_write", "file-write", "filewrite", "file_edit", "file-edit",
+  "file_read", "file-read", "file_operation", "file-operation",
 ]);
 
 const EN_START = "(?<![A-Za-z0-9_])";
@@ -160,6 +162,26 @@ function explicitScopeApplicability(input) {
   if (text) return "text_only";
   if (tool) return "tool_only";
   return null;
+}
+
+export function hasExplicitRuleScope(input) {
+  if (!input || typeof input !== "object") return false;
+  const tokens = readScopeTokens(input).filter((token) => !RECALL_SCOPE_TOKENS.has(token));
+  if (tokens.length === 0) return false;
+  const source = typeof input.source === "string" ? input.source : "";
+  const unique = new Set(tokens);
+  const fullSurface = source !== "ttsr" && unique.size === 3 &&
+    ["text", "tool", "thinking"].every((token) => unique.has(token));
+  const metadata = input.metadata && typeof input.metadata === "object" &&
+    !Array.isArray(input.metadata) ? input.metadata : {};
+  if (fullSurface && metadata.dsh_agent_instructions?.scope_default === true) {
+    return false;
+  }
+  return true;
+}
+
+export function hasExplicitRuleApplicability(input) {
+  return explicitMetadataApplicability(input) !== null;
 }
 
 function ruleTextOf(input) {

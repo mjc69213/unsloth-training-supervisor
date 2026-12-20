@@ -14,7 +14,9 @@ import {
   createDshStreamFilter,
   DSH_STREAM_CONTRACT_VERSION,
   dshDecisionBlocker,
+  dshToolArgsFingerprint,
   normalizeDshToolArgs,
+  requestTextOf,
 } from "./dsh-stream-filter.mjs";
 import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
 
@@ -26,6 +28,48 @@ export const DSH_HOST_CONTRACT_VERSION = DSH_STREAM_CONTRACT_VERSION;
 
 function safeHash(value) {
   return createHash("sha256").update(String(value ?? "")).digest("hex");
+}
+
+const SEMANTIC_DENIAL_TTL_MS = 10 * 60 * 1000;
+const SEMANTIC_DENIAL_LIMIT = 256;
+
+function nonEmptyString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
+function sessionIdOfRequest(request) {
+  return nonEmptyString(request?.sessionId, request?.sessionID);
+}
+
+function sessionIdOfExec(exec) {
+  return nonEmptyString(
+    exec?.agent?.session?.id,
+    exec?.agent?.id,
+    exec?.sessionId,
+    exec?.sessionID,
+  );
+}
+
+function semanticRuleIds(decision) {
+  if (!Array.isArray(decision?.ruleIds)) return [];
+  return decision.ruleIds
+    .filter((id) => typeof id === "string" && id.trim())
+    .map((id) => id.trim())
+    .slice(0, 8);
+}
+
+function semanticDenialReason(ruleIds) {
+  const cited = ruleIds.slice(0, 4).join(", ");
+  return `Blocked by supervisor rule enforcement: semantic_violation_detected (rule: ${cited}). This tool call was not executed; revise it to comply with the cited rule before retrying.`;
+}
+
+function semanticCorrectionDecision(decision) {
+  return decision?.action === "retry" &&
+    decision?.correction_source === "semantic_tool_violation" &&
+    semanticRuleIds(decision).length > 0;
 }
 
 export function isDshEnforceProjectAllowed(cwd, env = process.env) {
@@ -159,13 +203,102 @@ export function createDshProductionEnforceHook({
     ? verifyNativeWrite
     : defaultDshVerifyNativeWrite(ctx);
   const coordinators = new Map();
-  let lastCoordinator = null;
+  const pendingSemanticDenials = new Map();
+  const semanticCorrectionCalls = new Map();
+  const lastStreamTurnBySession = new Map();
   let closed = false;
 
   const reviewIdFor = (context) => {
     if (!context || typeof context !== "object") return null;
     return stableInteractionTurnId({ ...context, cwd }, "dsh", { deterministicOnly: true });
   };
+
+  function pruneSemanticState() {
+    const cutoff = now() - SEMANTIC_DENIAL_TTL_MS;
+    for (const [key, pending] of pendingSemanticDenials) {
+      if (pending.createdAt < cutoff) pendingSemanticDenials.delete(key);
+    }
+    while (pendingSemanticDenials.size > SEMANTIC_DENIAL_LIMIT) {
+      pendingSemanticDenials.delete(pendingSemanticDenials.keys().next().value);
+    }
+    for (const [key, createdAt] of semanticCorrectionCalls) {
+      if (createdAt < cutoff) semanticCorrectionCalls.delete(key);
+    }
+    while (semanticCorrectionCalls.size > SEMANTIC_DENIAL_LIMIT) {
+      semanticCorrectionCalls.delete(semanticCorrectionCalls.keys().next().value);
+    }
+    while (lastStreamTurnBySession.size > SEMANTIC_DENIAL_LIMIT) {
+      const oldest = lastStreamTurnBySession.keys().next().value;
+      lastStreamTurnBySession.delete(oldest);
+      for (const key of pendingSemanticDenials.keys()) {
+        if (key.startsWith(`${oldest}|`)) pendingSemanticDenials.delete(key);
+      }
+      for (const key of semanticCorrectionCalls.keys()) {
+        if (key.startsWith(`${oldest}|`)) semanticCorrectionCalls.delete(key);
+      }
+    }
+  }
+
+  function clearSessionTurn(sessionId) {
+    if (!sessionId) return;
+    for (const [key, pending] of pendingSemanticDenials) {
+      if (pending.sessionId === sessionId) pendingSemanticDenials.delete(key);
+    }
+    for (const key of semanticCorrectionCalls.keys()) {
+      if (key.startsWith(`${sessionId}|`)) semanticCorrectionCalls.delete(key);
+    }
+  }
+
+  function clearSession(sessionId) {
+    if (typeof sessionId !== "string" || !sessionId.trim()) return;
+    const normalized = sessionId.trim();
+    lastStreamTurnBySession.delete(normalized);
+    clearSessionTurn(normalized);
+  }
+
+  function noteStreamTurn(sessionId, reviewTurnId) {
+    if (!sessionId || !reviewTurnId) return;
+    pruneSemanticState();
+    const previous = lastStreamTurnBySession.get(sessionId);
+    if (previous && previous !== reviewTurnId) clearSessionTurn(sessionId);
+    lastStreamTurnBySession.delete(sessionId);
+    lastStreamTurnBySession.set(sessionId, reviewTurnId);
+  }
+
+  function registerSemanticToolViolation(record) {
+    if (closed || !record || typeof record !== "object") return false;
+    pruneSemanticState();
+    const sessionId = nonEmptyString(record.sessionId);
+    const reviewTurnId = nonEmptyString(record.reviewTurnId);
+    const callId = nonEmptyString(record.callId);
+    const toolName = nonEmptyString(record.toolName);
+    const argsHash = nonEmptyString(record.argsHash);
+    const ruleIds = Array.isArray(record.ruleIds)
+      ? record.ruleIds
+        .filter((id) => typeof id === "string" && id.trim())
+        .map((id) => id.trim())
+        .slice(0, 8)
+      : [];
+    if (!sessionId || !reviewTurnId || !callId || !toolName || !argsHash || ruleIds.length === 0) {
+      return false;
+    }
+    const pendingKey = `${sessionId}|${reviewTurnId}|${callId}`;
+    if (semanticCorrectionCalls.has(pendingKey)) return false;
+    semanticCorrectionCalls.set(pendingKey, now());
+    pendingSemanticDenials.set(pendingKey, {
+      sessionId,
+      reviewTurnId,
+      callId,
+      toolName,
+      argsHash,
+      ruleIds,
+      confirmedCandidateId: typeof record.confirmedCandidateId === "string" &&
+        record.confirmedCandidateId.trim()
+        ? record.confirmedCandidateId.trim() : null,
+      createdAt: now(),
+    });
+    return true;
+  }
 
   const streamHook = createProductionEnforceHook({
     host: "dsh",
@@ -176,6 +309,9 @@ export function createDshProductionEnforceHook({
     sessionId: "dsh-production-enforce",
     verifyRule,
     makeStreamFilter,
+    streamFilterOptions: {
+      onSemanticToolViolation: registerSemanticToolViolation,
+    },
     cwd,
     env,
     now,
@@ -188,10 +324,14 @@ export function createDshProductionEnforceHook({
     gate,
     onCoordinator: ({ coordinator, snapshot, mode, context }) => {
       if (closed) return;
-      const entry = { coordinator, snapshot, mode };
+      const entry = {
+        coordinator,
+        snapshot,
+        mode,
+        sessionId: nonEmptyString(context?.sessionId, context?.sessionID),
+      };
       const reviewTurnId = reviewIdFor(context);
       if (reviewTurnId) coordinators.set(reviewTurnId, entry);
-      lastCoordinator = entry;
       while (coordinators.size > 256) {
         coordinators.delete(coordinators.keys().next().value);
       }
@@ -200,8 +340,14 @@ export function createDshProductionEnforceHook({
 
   function coordinatorEntry(request, reviewTurnId = undefined) {
     const resolvedId = reviewTurnId ?? reviewIdFor(request);
-    if (resolvedId && coordinators.has(resolvedId)) return coordinators.get(resolvedId);
-    return lastCoordinator;
+    if (!resolvedId) return undefined;
+    const entry = coordinators.get(resolvedId);
+    if (!entry) return undefined;
+    const requestSessionId = sessionIdOfRequest(request);
+    if (requestSessionId && entry.sessionId && entry.sessionId !== requestSessionId) {
+      return undefined;
+    }
+    return entry;
   }
 
   function wrapDshStream({
@@ -218,6 +364,7 @@ export function createDshProductionEnforceHook({
     const context = request && typeof request === "object"
       ? { ...request, cwd }
       : { cwd };
+    noteStreamTurn(sessionIdOfRequest(request), reviewIdFor(context));
     return streamHook.wrap({
       model: request?.model ?? null,
       context,
@@ -240,8 +387,7 @@ export function createDshProductionEnforceHook({
   } = {}) {
     if (!enabled || closed) return { decision: { kind: "allow" }, action: "allow" };
     const reviewTurnId = reviewIdFor(request);
-    const entry = coordinatorEntry(request, reviewTurnId);
-    if (!entry || typeof entry.coordinator?.preflightToolCall !== "function") {
+    if (!request || !reviewTurnId) {
       return {
         action: "stop",
         reason: "coordinator_unavailable",
@@ -255,11 +401,108 @@ export function createDshProductionEnforceHook({
     const name = String(source.name ?? source.toolName ?? "").trim();
     const rawArgs = source.arguments ?? source.args ?? source.input ?? {};
     const args = normalizeDshToolArgs(name, rawArgs);
+    const callId = typeof source.id === "string" && source.id.trim()
+      ? source.id.trim()
+      : (typeof source.callId === "string" ? source.callId.trim() : "");
+    const argsHash = dshToolArgsFingerprint(name, rawArgs);
+    const requestSessionId = sessionIdOfRequest(request);
+    const execSessionId = sessionIdOfExec(exec);
+    const sessionId = requestSessionId ?? execSessionId;
+    const logDenial = (reason, payload = {}) => {
+      if (typeof streamHook.logEvent !== "function") return;
+      try {
+        streamHook.logEvent("semantic_stream", {
+          action: "stop",
+          status: "blocked",
+          reason,
+          phase: "toolcall_end",
+          scope: "tool",
+          stage: "preflight",
+          ...payload,
+        }, {
+          review_turn_id: reviewTurnId,
+          interaction_key: `turn:${reviewTurnId}`,
+          ...(callId ? { tool_call_id_hash: safeHash(callId) } : {}),
+        });
+      } catch {
+        // Logging must not affect pre-execute enforcement.
+      }
+    };
+    const pendingKey = sessionId && callId
+      ? `${sessionId}|${reviewTurnId}|${callId}` : null;
+    const pending = pendingKey ? pendingSemanticDenials.get(pendingKey) : undefined;
+    if (pending) {
+      if (requestSessionId && execSessionId && requestSessionId !== execSessionId) {
+        logDenial("semantic_violation_identity_mismatch", {
+          correction_source: "semantic_tool_violation",
+          rule_ids: [...pending.ruleIds],
+        });
+        return {
+          action: "stop",
+          reason: "semantic_violation_identity_mismatch",
+          decision: {
+            kind: "deny",
+            reason: "Blocked by supervisor rule enforcement: semantic_violation_identity_mismatch",
+          },
+        };
+      }
+      if (pending.toolName !== name || pending.argsHash !== argsHash) {
+        pendingSemanticDenials.delete(pendingKey);
+        logDenial("semantic_violation_identity_mismatch", {
+          correction_source: "semantic_tool_violation",
+          rule_ids: [...pending.ruleIds],
+        });
+        return {
+          action: "stop",
+          reason: "semantic_violation_identity_mismatch",
+          decision: {
+            kind: "deny",
+            reason: "Blocked by supervisor rule enforcement: semantic_violation_identity_mismatch",
+          },
+        };
+      }
+      pendingSemanticDenials.delete(pendingKey);
+      const ruleIds = [...pending.ruleIds];
+      logDenial("semantic_violation_detected", {
+        correction_source: "semantic_tool_violation",
+        deferred_from_stream: true,
+        rule_ids: ruleIds,
+        ...(pending.confirmedCandidateId
+          ? { confirmed_candidate_id: pending.confirmedCandidateId } : {}),
+        model_calls: 0,
+        latency_ms: 0,
+      });
+      return {
+        action: "stop",
+        reason: "semantic_violation_detected",
+        coordinatorDecision: {
+          action: "stop",
+          reason: "semantic_violation_detected",
+          ruleIds,
+          correction_source: "semantic_tool_violation",
+          ...(pending.confirmedCandidateId
+            ? { confirmed_candidate_id: pending.confirmedCandidateId } : {}),
+        },
+        decision: {
+          kind: "deny",
+          reason: semanticDenialReason(ruleIds),
+        },
+      };
+    }
+    const entry = coordinatorEntry(request, reviewTurnId);
+    if (!entry || typeof entry.coordinator?.preflightToolCall !== "function") {
+      return {
+        action: "stop",
+        reason: "coordinator_unavailable",
+        decision: {
+          kind: "deny",
+          reason: "Blocked by supervisor rule enforcement: coordinator_unavailable",
+        },
+      };
+    }
     const toolCall = {
       type: "toolCall",
-      id: typeof source.id === "string"
-        ? source.id
-        : (typeof source.callId === "string" ? source.callId : ""),
+      id: callId,
       name,
       arguments: args,
     };
@@ -278,7 +521,7 @@ export function createDshProductionEnforceHook({
         phase: "toolcall_end",
         scope: "tool",
         isFinal: false,
-        request: "",
+        request: requestTextOf(request),
         context,
         signal,
         toolName: name,
@@ -294,6 +537,27 @@ export function createDshProductionEnforceHook({
         decision: {
           kind: "deny",
           reason: `Blocked by supervisor rule enforcement: ${reason}`,
+        },
+      };
+    }
+    if (semanticCorrectionDecision(decision)) {
+      const ruleIds = semanticRuleIds(decision);
+      const confirmedCandidateId = typeof decision.confirmed_candidate_id === "string" &&
+        decision.confirmed_candidate_id.trim()
+        ? decision.confirmed_candidate_id.trim() : null;
+      logDenial("semantic_violation_detected", {
+        correction_source: "semantic_tool_violation",
+        rule_ids: ruleIds,
+        ...(confirmedCandidateId
+          ? { confirmed_candidate_id: confirmedCandidateId } : {}),
+      });
+      return {
+        action: "stop",
+        reason: "semantic_violation_detected",
+        coordinatorDecision: decision,
+        decision: {
+          kind: "deny",
+          reason: semanticDenialReason(ruleIds),
         },
       };
     }
@@ -316,7 +580,9 @@ export function createDshProductionEnforceHook({
     if (closed) return { closed: true };
     closed = true;
     coordinators.clear();
-    lastCoordinator = null;
+    pendingSemanticDenials.clear();
+    semanticCorrectionCalls.clear();
+    lastStreamTurnBySession.clear();
     return streamHook.close();
   }
 
@@ -330,6 +596,7 @@ export function createDshProductionEnforceHook({
   return {
     wrapDshStream,
     preflightTool,
+    clearSession,
     close,
     gate,
     validation,

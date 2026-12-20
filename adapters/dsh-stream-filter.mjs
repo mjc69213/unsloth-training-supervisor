@@ -42,7 +42,7 @@ function textOfContent(content) {
     .join("");
 }
 
-function requestTextOf(request) {
+export function requestTextOf(request) {
   if (!Array.isArray(request?.messages)) return "";
   for (let index = request.messages.length - 1; index >= 0; index -= 1) {
     const message = request.messages[index];
@@ -99,6 +99,28 @@ function parseToolArguments(raw) {
   }
 }
 
+function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    return `{${Object.keys(value).sort().map((key) =>
+      `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+export function dshToolArgsFingerprint(toolName, rawArgs) {
+  const parsed = parseToolArguments(rawArgs);
+  const normalized = normalizeDshToolArgs(toolName, parsed);
+  return stableHash(canonicalJson(normalized));
+}
+
+function nonEmptyString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return null;
+}
+
 function blockKey(block) {
   return `${block.type}:${block.index}`;
 }
@@ -116,6 +138,7 @@ export function createDshStreamFilter({
   snapshot = null,
   gate = null,
   log = null,
+  onSemanticToolViolation = null,
 } = {}) {
   if (typeof upstreamFactory !== "function") {
     throw new Error("DSH stream filter requires upstreamFactory");
@@ -131,6 +154,12 @@ export function createDshStreamFilter({
     const requestText = requestTextOf(request);
     const requestHash = stableHash(requestText || JSON.stringify(request.messages ?? []));
     const signal = options?.signal ?? request?.signal;
+    const sessionId = nonEmptyString(
+      request.sessionId,
+      request.sessionID,
+      request.agent?.id,
+      request.agent?.session?.id,
+    );
     const attempt = 1;
     const contextForCoordinator = cwd ? { ...request, cwd } : request;
 
@@ -257,6 +286,52 @@ export function createDshStreamFilter({
           return false;
         }
         if (!result) return true;
+        if (phase === "toolcall_end" && scope === "tool" &&
+            result.decision?.action === "retry" &&
+            result.decision?.correction_source === "semantic_tool_violation" &&
+            sessionId &&
+            typeof onSemanticToolViolation === "function" &&
+            block?.type === "tool-call" &&
+            nonEmptyString(block.id) && nonEmptyString(block.name) &&
+            block.arguments !== undefined && block.arguments !== null) {
+          const record = {
+            sessionId,
+            reviewTurnId,
+            callId: block.id,
+            toolName: block.name,
+            argsHash: dshToolArgsFingerprint(block.name, block.arguments),
+            ruleIds: Array.isArray(result.decision.ruleIds)
+              ? result.decision.ruleIds
+                .filter((id) => typeof id === "string" && id.trim())
+                .map((id) => id.trim())
+                .slice(0, 8)
+              : [],
+            confirmedCandidateId: typeof result.decision.confirmed_candidate_id === "string"
+              ? result.decision.confirmed_candidate_id : null,
+          };
+          let deferred = false;
+          try {
+            deferred = onSemanticToolViolation(record) === true;
+          } catch {
+            deferred = false;
+          }
+          if (deferred) {
+            safeLog({
+              action: "retry",
+              status: "deferred_to_pre_execute",
+              reason: result.decision.reason ?? "semantic_violation_detected",
+              phase,
+              scope,
+              correction_source: "semantic_tool_violation",
+              deferred_to_pre_execute: true,
+              rule_ids: record.ruleIds,
+              ...(record.confirmedCandidateId
+                ? { confirmed_candidate_id: record.confirmedCandidateId } : {}),
+              deterministic_fallback: false,
+            });
+            return true;
+          }
+        }
         const blocker = dshDecisionBlocker(result.decision);
         if (blocker) {
           const status = result.decision?.status ?? "blocked";

@@ -592,9 +592,11 @@ function memoryCatalogMeta(memoryCatalog, { status, reason } = {}) {
  * when every scope/kind is complete and the project key is verified. Truncated,
  * partial, fallback or unverified results keep base entries unchanged.
  */
-export function mergeMemoryCatalogIntoRuleCatalog(baseCatalog, memoryCatalog) {
+export function mergeMemoryCatalogIntoRuleCatalog(baseCatalog, memoryCatalog, options = {}) {
   const base = baseCatalog && typeof baseCatalog === "object" ? baseCatalog : {};
   const baseEntries = Array.isArray(base.entries) ? base.entries : [];
+  const preserveEntry = typeof options?.preserveEntry === "function"
+    ? options.preserveEntry : null;
   const completeness = memoryCompleteness(memoryCatalog);
   const meta = memoryCatalogMeta(memoryCatalog, {
     status: completeness.status,
@@ -610,9 +612,17 @@ export function mergeMemoryCatalogIntoRuleCatalog(baseCatalog, memoryCatalog) {
   const mapped = (Array.isArray(memoryCatalog.records) ? memoryCatalog.records : [])
     .map(memoryRecordToRuleEntry)
     .filter(Boolean);
-  const remaining = baseEntries.filter((entry) =>
-    !(entry && entry.source === "magpie_memory" &&
-      typeof entry.id === "string" && entry.id.startsWith("mem.pub.")));
+  const remaining = baseEntries.filter((entry) => {
+    const published = entry && entry.source === "magpie_memory" &&
+      typeof entry.id === "string" && entry.id.startsWith("mem.pub.");
+    if (!published) return true;
+    if (!preserveEntry) return false;
+    try {
+      return preserveEntry(entry) === true;
+    } catch {
+      return false;
+    }
+  });
   const kinds = {};
   for (const entry of mapped) {
     const kind = entry.kind ?? "unknown";

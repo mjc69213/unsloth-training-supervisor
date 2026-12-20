@@ -253,6 +253,26 @@ function confirmedCandidateIdOf(outcome) {
   return /^.+?#\d+$/u.test(candidateId) ? candidateId : null;
 }
 
+function semanticToolCorrectionSource(outcome, scope, baseLog = {}) {
+  if (outcome?.semantic_adjudicated !== true) return null;
+  if (outcome?.reason !== "semantic_violation_detected") return null;
+  if ((scope ?? outcome?.scope) !== "tool") return null;
+  if (baseLog?.deterministic_precheck === true ||
+      baseLog?.deterministic_fallback === true) {
+    return null;
+  }
+  return "semantic_tool_violation";
+}
+
+function dshPerCallSemanticToolViolation({
+  hostName, meta, scope, phase, preflight, correctionSource, toolCallId,
+}) {
+  if (hostName !== "dsh" && meta?.host !== "dsh") return false;
+  if (scope !== "tool" || correctionSource !== "semantic_tool_violation") return false;
+  if (!preflight && String(phase ?? "").toLowerCase() !== "toolcall_end") return false;
+  return typeof toolCallId === "string" && toolCallId.trim() !== "";
+}
+
 export function createSemanticStreamCoordinator(options = {}) {
   const {
     host = "unknown",
@@ -363,6 +383,24 @@ export function createSemanticStreamCoordinator(options = {}) {
   const systemPromptSnapshots = new Map();
   let latestSnapshot = null;
   let closed = false;
+  // DSH trusted TTSR parity state. It is deliberately isolated from the
+  // generic OMP/Pi path so adding native repeat semantics cannot change them.
+  const dshRuleDeliveries = new Map();
+  const dshReviewTurnNumbers = new Map();
+  let dshTurnCounter = 0;
+
+  function dshTurnNumberFor(key) {
+    const normalized = typeof key === "string" && key ? key : `interaction:${dshTurnCounter + 1}`;
+    let number = dshReviewTurnNumbers.get(normalized);
+    if (!number) {
+      number = ++dshTurnCounter;
+      dshReviewTurnNumbers.set(normalized, number);
+      while (dshReviewTurnNumbers.size > 512) {
+        dshReviewTurnNumbers.delete(dshReviewTurnNumbers.keys().next().value);
+      }
+    }
+    return number;
+  }
 
   function stateFor(key) {
     let state = interactions.get(key);
@@ -410,6 +448,7 @@ export function createSemanticStreamCoordinator(options = {}) {
 
   function handleViolationOutcome(outcome, {
     state, cacheKey, text, baseLog, meta, cacheable = true,
+    toolCallId = "", scope = undefined, phase = undefined, preflight = false,
   }) {
     const violation = isObject(outcome.violation) ? outcome.violation : null;
     const ruleIds = violation && typeof violation.ruleId === "string" && violation.ruleId
@@ -431,19 +470,97 @@ export function createSemanticStreamCoordinator(options = {}) {
     breakerSuccess();
     baseLog.breaker_state = breaker.state;
     baseLog.rule_ids = ruleIds;
+    if ((host === "dsh" || meta?.host === "dsh") && violation.ttsrRule === true) {
+      const rawMode = String(violation.repeatMode ?? "once").trim().toLowerCase();
+      const repeatMode = ["once", "after-gap", "always"].includes(rawMode) ? rawMode : "once";
+      const rawGap = Number(violation.repeatGap);
+      const repeatGap = Number.isFinite(rawGap) && rawGap >= 1 ? Math.floor(rawGap) : 10;
+      const reviewRaw = typeof meta?.review_turn_id === "string" && meta.review_turn_id
+        ? meta.review_turn_id : null;
+      const reviewKey = reviewRaw
+        ? (reviewRaw.startsWith("turn:") ? reviewRaw : `turn:${reviewRaw}`)
+        : (meta?.interaction_key ?? state.key);
+      const turnNumber = dshTurnNumberFor(reviewKey);
+      const deliveryKey = `${meta?.rule_session_id ?? meta?.session_id ?? sessionId}:${violation.ruleId}`;
+      const prior = dshRuleDeliveries.get(deliveryKey);
+      let eligible = true;
+      if (prior) {
+        if (repeatMode === "once") eligible = false;
+        else if (repeatMode === "always") eligible = turnNumber - prior.turn >= 1;
+        else eligible = turnNumber - prior.turn >= repeatGap;
+      }
+      if (!eligible) {
+        safeLog(log, "semantic_stream", {
+          ...baseLog,
+          action: "allow",
+          status: "clean",
+          reason: "dsh_repeat_suppressed",
+          repeat_mode: repeatMode,
+          repeat_gap: repeatGap,
+          rule_ids: ruleIds,
+        }, meta);
+        return decisionAllow({
+          status: "clean",
+          reason: "dsh_repeat_suppressed",
+          interactionKey: state.key,
+          repeat_mode: repeatMode,
+          rule_ids: ruleIds,
+        });
+      }
+      dshRuleDeliveries.set(deliveryKey, { turn: turnNumber, mode: repeatMode });
+      while (dshRuleDeliveries.size > 512) {
+        dshRuleDeliveries.delete(dshRuleDeliveries.keys().next().value);
+      }
+      const confirmedCandidateId = confirmedCandidateIdOf(outcome);
+      const stopReason = `deterministic_ttsr_condition_violation(${ruleIds.join(",")})`;
+      safeLog(log, "semantic_stream", {
+        ...baseLog,
+        ...(confirmedCandidateId ? { confirmed_candidate_id: confirmedCandidateId } : {}),
+        action: "stop",
+        status: "violation",
+        reason: stopReason,
+        repeat_mode: repeatMode,
+        repeat_gap: repeatGap,
+        rule_ids: ruleIds,
+      }, meta);
+      return {
+        action: "stop",
+        reason: stopReason,
+        reminder: typeof outcome.reminder === "string" ? outcome.reminder : "",
+        ruleIds,
+        ...(confirmedCandidateId ? { confirmed_candidate_id: confirmedCandidateId } : {}),
+        fragment_sha256: fragmentSha256(text),
+      };
+    }
     const reminder = typeof outcome.reminder === "string" ? outcome.reminder : "";
     const confirmedCandidateId = confirmedCandidateIdOf(outcome);
     const confirmedFields = confirmedCandidateId
       ? { confirmed_candidate_id: confirmedCandidateId } : {};
+    const violationScope = scope ?? baseLog.scope ?? outcome.scope;
+    const correctionSource = semanticToolCorrectionSource(
+      outcome, violationScope, baseLog,
+    );
+    const correctionFields = correctionSource
+      ? { correction_source: correctionSource } : {};
+    const perCallToolViolation = dshPerCallSemanticToolViolation({
+      hostName: host,
+      meta,
+      scope: violationScope,
+      phase: phase ?? baseLog.phase,
+      preflight,
+      correctionSource,
+      toolCallId,
+    });
     if (cacheable) {
       remember(state, cacheKey, {
         kind: "violation",
         reminder,
         ruleIds: [...ruleIds],
         ...(confirmedCandidateId ? { confirmedCandidateId } : {}),
+        ...(correctionSource ? { correctionSource } : {}),
       });
     }
-    if (state.corrections >= correctionLimit || state.stopped) {
+    if (state.stopped || (!perCallToolViolation && state.corrections >= correctionLimit)) {
       state.stopped = true;
       state.lastOutcome = "stop";
       safeLog(log, "semantic_stream", {
@@ -462,7 +579,7 @@ export function createSemanticStreamCoordinator(options = {}) {
         ...confirmedFields,
       };
     }
-    state.corrections += 1;
+    if (!perCallToolViolation) state.corrections += 1;
     state.lastOutcome = "retry";
     safeLog(log, "semantic_stream", {
       ...baseLog,
@@ -478,6 +595,7 @@ export function createSemanticStreamCoordinator(options = {}) {
       ruleIds,
       fragment_sha256: fragmentSha256(text),
       ...confirmedFields,
+      ...correctionFields,
     };
   }
 
@@ -716,6 +834,8 @@ export function createSemanticStreamCoordinator(options = {}) {
       publishedMemoryEntries: input.publishedMemoryEntries ?? contextInput.publishedMemoryEntries ?? [],
       extraEntries: input.extraEntries ?? contextInput.extraEntries ?? [],
       snapshotMeta: input.snapshotMeta ?? contextInput.snapshotMeta ?? {},
+      preservePublishedEntry: input.preservePublishedEntry ??
+        contextInput.preservePublishedEntry ?? null,
     };
     const explicitMemoryCatalog = Object.hasOwn(input, "memoryCatalog") ||
       Object.hasOwn(contextInput, "memoryCatalog");
@@ -880,6 +1000,9 @@ export function createSemanticStreamCoordinator(options = {}) {
       session_id: sessionId,
       interaction_key: interactionKey,
       review_turn_id: reviewTurnId,
+      ...(hostName === "dsh"
+        ? { rule_session_id: context.sessionId ?? context.sessionID ?? sessionId }
+        : {}),
       attempt,
       is_retry: isRetryAttempt,
       stage: preflight ? "preflight" : "check",
@@ -1031,7 +1154,16 @@ export function createSemanticStreamCoordinator(options = {}) {
           ...(cached.confirmedCandidateId
             ? { confirmed_candidate_id: cached.confirmedCandidateId } : {}),
         };
-        if (state.corrections >= correctionLimit || state.stopped) {
+        const perCallToolViolation = dshPerCallSemanticToolViolation({
+          hostName,
+          meta,
+          scope,
+          phase,
+          preflight,
+          correctionSource: cached.correctionSource,
+          toolCallId,
+        });
+        if (state.stopped || (!perCallToolViolation && state.corrections >= correctionLimit)) {
           state.stopped = true;
           state.lastOutcome = "stop";
           cachedDecision = {
@@ -1041,13 +1173,15 @@ export function createSemanticStreamCoordinator(options = {}) {
             ...cacheEvidence,
           };
         } else {
-          state.corrections += 1;
+          if (!perCallToolViolation) state.corrections += 1;
           state.lastOutcome = "retry";
           cachedDecision = {
             action: "retry",
             reminder: cached.reminder,
             ruleIds: [...cached.ruleIds],
             ...cacheEvidence,
+            ...(cached.correctionSource
+              ? { correction_source: cached.correctionSource } : {}),
           };
         }
       } else {
@@ -1387,52 +1521,18 @@ export function createSemanticStreamCoordinator(options = {}) {
       breakerSuccess();
       baseLog.breaker_state = breaker.state;
       baseLog.rule_ids = ruleIds;
-      const reminder = typeof outcome.reminder === "string" ? outcome.reminder : "";
-      const confirmedCandidateId = confirmedCandidateIdOf(outcome);
-      const confirmedFields = confirmedCandidateId
-        ? { confirmed_candidate_id: confirmedCandidateId } : {};
-      remember(state, cacheKey, {
-        kind: "violation",
-        reminder,
-        ruleIds: [...ruleIds],
-        ...(confirmedCandidateId ? { confirmedCandidateId } : {}),
-      });
-      if (state.corrections >= correctionLimit || state.stopped) {
-        state.stopped = true;
-        state.lastOutcome = "stop";
-        safeLog(log, "semantic_stream", {
-          ...baseLog,
-          ...confirmedFields,
-          action: "stop",
-          status: "violation",
-          reason: "correction_limit_exceeded",
-          correction_count: state.corrections,
-        }, meta);
-        return {
-          action: "stop",
-          reason: "correction_limit_exceeded",
-          ruleIds,
-          fragment_sha256: fragmentSha256(text),
-          ...confirmedFields,
-        };
+      if (hostName === "dsh" && violation.ttsrRule === true) {
+        return handleViolationOutcome(outcome, {
+          state, cacheKey, text, baseLog, meta, cacheable: false,
+        });
       }
-      state.corrections += 1;
-      state.lastOutcome = "retry";
-      safeLog(log, "semantic_stream", {
-        ...baseLog,
-        ...confirmedFields,
-        action: "retry",
-        status: "violation",
-        reason: outcome.reason ?? "violation_detected",
-        correction_count: state.corrections,
-      }, meta);
-      return {
-        action: "retry",
-        reminder,
-        ruleIds,
-        fragment_sha256: fragmentSha256(text),
-        ...confirmedFields,
-      };
+      return handleViolationOutcome(outcome, {
+        state, cacheKey, text, baseLog, meta, cacheable: true,
+        toolCallId,
+        scope: outcome.scope ?? diagnostics.scope,
+        phase,
+        preflight,
+      });
     }
 
     const uncoveredOnClean = Number.isFinite(outcome.deterministic_uncovered_count) &&
@@ -1526,6 +1626,9 @@ export function createSemanticStreamCoordinator(options = {}) {
     activeTurns.clear();
     snapshots.clear();
     systemPromptSnapshots.clear();
+    dshRuleDeliveries.clear();
+    dshReviewTurnNumbers.clear();
+    dshTurnCounter = 0;
     inlineSnapshotCache = new WeakMap();
     latestSnapshot = null;
   }

@@ -11,7 +11,9 @@ import {
 import {
   createDshStreamFilter,
   dshDecisionBlocker,
+  dshToolArgsFingerprint,
 } from "../adapters/dsh-stream-filter.mjs";
+import { stableInteractionTurnId } from "../adapters/pi-stream-filter.mjs";
 import {
   buildProductionThreeSourceSnapshotInput,
   prepareProductionThreeSourceSnapshot,
@@ -103,7 +105,14 @@ test("DSH plugin exports official named entry and registers stream/tool hooks", 
   assert.equal(stream instanceof Promise, false);
   assert.equal(typeof stream?.[Symbol.asyncIterator], "function");
   plugin.dispose();
-  assert.deepEqual(ctx.offs.sort(), ["llm/stream", "tools/post-execute", "tools/pre-execute"]);
+  assert.deepEqual(ctx.offs.sort(), [
+    "agent/disposed",
+    "agent/error",
+    "agent/turn-stopping",
+    "llm/stream",
+    "tools/post-execute",
+    "tools/pre-execute",
+  ]);
 });
 
 test("DSH plugin pre-execute fails closed when no interaction coordinator exists", async () => {
@@ -126,6 +135,97 @@ test("DSH plugin pre-execute fails closed when no interaction coordinator exists
     const decision = await ctx.handlers.get("tools/pre-execute")(exec, () => ({ kind: "allow" }));
     assert.equal(decision.kind, "deny");
     assert.match(decision.reason, /coordinator_unavailable/);
+    plugin.dispose();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("DSH plugin keeps main tool request when same-session title stream interleaves", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-title-"));
+  try {
+    const ctx = fakeCtx();
+    const env = {
+      [DSH_ENFORCE_PROJECTS_ENV]: dir,
+      SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE: "1",
+      SUPERVISOR_THREE_SOURCE_TEST_EMPTY: "1",
+      SUPERVISOR_THREE_SOURCE_MEMORY_MODE: "empty",
+      SUPERVISOR_DSH_HOST_VERSION: "0.3.0-rc.4",
+      SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+      SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+    };
+    const plugin = dshPlugin.createDshPlugin(ctx, { env });
+    const sessionId = "dsh-plugin-main-title";
+    const mainRequest = {
+      sessionId,
+      cwd: dir,
+      toolHistory: [],
+      tools: [{ name: "read" }, { name: "memory_search" }, { name: "find_tools" }],
+      messages: [{ role: "user", content: "Read README.md" }],
+    };
+    const mainStream = ctx.handlers.get("llm/stream")(
+      mainRequest,
+      () => textStream("Main reply"),
+    );
+    const iterator = mainStream[Symbol.asyncIterator]();
+    const first = await iterator.next();
+    assert.equal(first.done, false);
+
+    const titleOutput = await collect(ctx.handlers.get("llm/stream")(
+      {
+        sessionId,
+        cwd: dir,
+        messages: [{ role: "user", content: "Generate a short title." }],
+      },
+      () => textStream("Session title"),
+    ));
+    assert.equal(
+      titleOutput.some((chunk) => chunk.type === "text-delta" && chunk.text === "Session title"),
+      true,
+    );
+    assert.equal(titleOutput.at(-1)?.type, "finish");
+
+    const mainRest = [];
+    while (true) {
+      const next = await iterator.next();
+      if (next.done) break;
+      mainRest.push(next.value);
+    }
+    assert.equal(
+      mainRest.some((chunk) => chunk.type === "text-delta" && chunk.text === "Main reply"),
+      true,
+    );
+
+    const exec = {
+      sessionId,
+      name: "read",
+      arguments: { path: "README.md" },
+      agent: { session: { header: { cwd: dir } } },
+    };
+    const decision = await ctx.handlers.get("tools/pre-execute")(exec, () => ({ kind: "allow" }));
+    assert.deepEqual(decision, { kind: "allow" });
+
+    const titleOnlyCtx = fakeCtx();
+    const titleOnlyPlugin = dshPlugin.createDshPlugin(titleOnlyCtx, { env });
+    const titleOnlySession = "dsh-plugin-title-only";
+    const titleOnlyOutput = await collect(titleOnlyCtx.handlers.get("llm/stream")(
+      {
+        sessionId: titleOnlySession,
+        cwd: dir,
+        messages: [{ role: "user", content: "Generate a short title." }],
+      },
+      () => textStream("Only title"),
+    ));
+    assert.equal(titleOnlyOutput.at(-1)?.type, "finish");
+    const denied = await titleOnlyCtx.handlers.get("tools/pre-execute")({
+      sessionId: titleOnlySession,
+      name: "read",
+      arguments: { path: "README.md" },
+      agent: { session: { header: { cwd: dir } } },
+    }, () => ({ kind: "allow" }));
+    assert.equal(denied.kind, "deny");
+    assert.match(denied.reason, /coordinator_unavailable/);
+    titleOnlyPlugin.dispose();
     plugin.dispose();
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -259,23 +359,53 @@ test("DSH snapshot ingests trusted agent-instructions messages but ignores user 
   assert.equal(entries.some((entry) => String(entry.id).includes("EVIL.md")), false);
 });
 
-test("DSH has no live Magpie memory catalog and remains incomplete", async () => {
-  let cliCalled = false;
+test("DSH loads live Magpie memory catalog while missing TTSR stays incomplete", async () => {
+  let cliCalled = 0;
   const provider = createMagpieMemoryCatalogProvider({
     host: "dsh",
     cwd: CWD,
-    cliExecutor: async () => {
-      cliCalled = true;
-      return { ok: true, stdout: "{}" };
+    env: {},
+    cliExecutor: async (args) => {
+      cliCalled += 1;
+      if (args[1] === "memory_context") {
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            structuredContent: {
+              project: {
+                key: "git:github.com/example/dsh-demo",
+                scope: "project:git:github.com/example/dsh-demo",
+              },
+            },
+          }),
+        };
+      }
+      if (args[args.indexOf("--scope") + 1] === "global") {
+        return {
+          ok: true,
+          stdout: JSON.stringify({
+            content: [{
+              type: "text",
+              text: "[m_dsh1] rule, global, 2026-12-15T10:00:00Z: 合成规则\n(looked in: global)",
+            }],
+          }),
+        };
+      }
+      return {
+        ok: true,
+        stdout: JSON.stringify({
+          content: [{ type: "text", text: "(looked in: project)" }],
+        }),
+      };
     },
   });
   const catalog = await provider("dsh", { cwd: CWD });
-  assert.equal(cliCalled, false);
-  assert.equal(catalog.ok, false);
-  assert.equal(catalog.status, "disabled");
-  assert.equal(catalog.reason, "host_not_enabled");
+  assert.equal(cliCalled, 3);
+  assert.equal(catalog.ok, true);
+  assert.equal(catalog.status, "ok");
+  assert.equal(catalog.project_key_verified, true);
   assert.equal(catalog.truncated, false);
-  assert.equal(catalog.records.length, 0);
+  assert.equal(catalog.records.length, 1);
 
   const input = buildProductionThreeSourceSnapshotInput({
     host: "dsh",
@@ -295,16 +425,111 @@ test("DSH has no live Magpie memory catalog and remains incomplete", async () =>
     host: "dsh",
     sessionId: "dsh-memory-boundary",
     cwd: CWD,
+    memoryCatalogProvider: provider,
   });
   const prepared = await prepareProductionThreeSourceSnapshot(coordinator, input);
   assert.equal(prepared.ok, true);
   assert.equal(prepared.memory_catalog_source, "coordinator_default");
-  assert.equal(prepared.memory_catalog_status, "disabled");
-  assert.equal(prepared.memory_catalog_reason, "host_not_enabled");
-  assert.equal(prepared.memory_completeness, "incomplete");
+  assert.equal(prepared.memory_catalog_status, "ok");
+  assert.equal(prepared.memory_catalog_reason, null);
+  assert.equal(prepared.memory_completeness, "complete");
   assert.equal(prepared.source_completeness, "incomplete");
   assert.equal(prepared.resolved_ttsr_rules_status, "unavailable");
   assert.equal(prepared.source_counts.ttsr, 0);
+  assert.equal(prepared.source_counts.magpie_memory, 1);
+
+  const failingProvider = createMagpieMemoryCatalogProvider({
+    host: "dsh",
+    cwd: CWD,
+    env: {},
+    cliExecutor: async () => ({ ok: false, error: "memory_cli_failed" }),
+  });
+  const failingCoordinator = createSemanticStreamCoordinator({
+    host: "dsh",
+    sessionId: "dsh-memory-fallback",
+    cwd: CWD,
+    memoryCatalogProvider: failingProvider,
+  });
+  const fallbackPrepared = await prepareProductionThreeSourceSnapshot(
+    failingCoordinator,
+    input,
+  );
+  assert.equal(fallbackPrepared.ok, true);
+  assert.equal(fallbackPrepared.memory_catalog_status, "fallback");
+  assert.equal(fallbackPrepared.memory_completeness, "incomplete");
+  assert.equal(fallbackPrepared.source_completeness, "incomplete");
+});
+
+test("DSH live catalog preserves published trusted contract entries while loading ordinary memories", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-dsh-live-contract-"));
+  try {
+    const ctx = fakeCtx();
+    ctx.tools.registered = (name) => (name === "write" ? { name: "write" } : undefined);
+    const env = {
+      [DSH_ENFORCE_PROJECTS_ENV]: dir,
+      SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE: "1",
+      SUPERVISOR_DSH_HOST_VERSION: "0.3.0-rc.4",
+      SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh-live.jsonl"),
+      SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh-live.state.json"),
+    };
+    const liveCatalog = {
+      ok: true,
+      status: "ok",
+      records: [{ id: "m_live_1", kind: "rule", text: "普通 live 记忆规则正文" }],
+      counts: { global: 1, project: 0, total: 1, deduped: 0 },
+      kinds: { rule: 1 },
+      truncated: false,
+      errors: [],
+      scope: "global",
+      project_key_verified: true,
+    };
+    const hook = createDshProductionEnforceHook({
+      ctx,
+      cwd: dir,
+      env,
+      memoryCatalogProvider: async () => liveCatalog,
+    });
+    const published = [
+      "<!-- magpie:begin · written by magpie from its Library -->",
+      `- ${BOM_WRITE_FULL_TEXT}`,
+      "- 文件检索必须先用 Everything MCP，禁止用 shell 替代。",
+      "<!-- magpie:end -->",
+    ].join("\n");
+    const request = {
+      sessionId: "dsh-session-live-contract",
+      messages: [
+        {
+          role: "user",
+          source: { kind: "agent-instructions", form: "instructions" },
+          content: `Instructions from: ${dir}/AGENTS.md\n\n${published}`,
+        },
+        { role: "user", content: "Write a new PowerShell script without a BOM." },
+      ],
+    };
+    const args = JSON.stringify({ file_path: "new.ps1", content: "Write-Host hi" });
+    const output = await collect(hook.wrapDshStream({
+      request,
+      next: () => toolCallStream("call-live-bom", "write", args),
+    }));
+    assert.equal(output.some((chunk) => chunk.type === "tool-call-delta" || chunk.type === "block-end"), false);
+    const finish = output.at(-1);
+    assert.equal(finish.type, "finish");
+    assert.equal(finish.reason.kind, "error");
+    assert.equal(finish.reason.failure.code, "SUPERVISOR_4B_BLOCKED");
+    const logs = readFileSync(env.SUPERVISOR_DSH_ENFORCE_LOG_PATH, "utf8");
+    const records = logs.split(/\r?\n/u).filter(Boolean).map((line) => JSON.parse(line));
+    const snapshot = records.find((record) =>
+      record.event === "rule_snapshot" && typeof record.contracted_count === "number");
+    assert.ok(snapshot, "expected rule_snapshot metrics");
+    assert.equal(snapshot.memory_catalog_status, "ok");
+    assert.ok(snapshot.contracted_count >= 1, "published trusted contract must survive live catalog merge");
+    assert.ok(snapshot.memory_count >= 2, "live ordinary memory and preserved published contract must both remain");
+    assert.equal(records.some((record) => record.deterministic_precheck === true), true);
+    assert.equal(records.some((record) => record.model_calls === 0), true);
+    hook.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("DSH agent-instructions updates and removals replace prior file rules", async () => {
@@ -488,6 +713,340 @@ test("DSH production hook correlates stream and tool preflight and keeps logs sa
     assert.equal(logs.includes(CWD), false);
     const state = JSON.parse(readFileSync(statePath, "utf8"));
     assert.equal(state.last_known_good?.version, "0.3.0-rc.4");
+    hook.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+function toolCallStream(id, name, args) {
+  return chunksOf(
+    { type: "block-start", index: 1 },
+    { type: "tool-call-delta", index: 1, id, name, argumentsDelta: args },
+    {
+      type: "block-end",
+      index: 1,
+      block: { type: "tool-call", id, name, arguments: args },
+    },
+    { type: "finish", reason: { kind: "stop" } },
+  );
+}
+
+test("DSH stream filter defers marked semantic tool retry to pre-execute", async () => {
+  const records = [];
+  const logs = [];
+  const args = JSON.stringify({ query: "resume-private", scope: "all" });
+  const coordinator = makeCoordinator({
+    preflight: async () => ({
+      action: "retry",
+      status: "violation",
+      reason: "semantic_violation_detected",
+      correction_source: "semantic_tool_violation",
+      ruleIds: ["mem.pub.x.r19"],
+      confirmed_candidate_id: "mem.pub.x.r19#10",
+      reminder: "SECRET_EVIDENCE",
+    }),
+  });
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => toolCallStream(
+      "call-sem-1",
+      "mcp__magpie__magpie-memory__memory_search",
+      args,
+    ),
+    coordinator,
+    log: (event, payload) => logs.push({ event, payload }),
+    onSemanticToolViolation: (record) => {
+      records.push(record);
+      return true;
+    },
+  });
+  const output = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-sem",
+    messages: [{ role: "user", content: "find my resume" }],
+  }, {}));
+  assert.equal(output.some((chunk) =>
+    chunk.type === "block-end" && chunk.block?.type === "tool-call"), true);
+  assert.equal(output.at(-1)?.type, "finish");
+  assert.equal(output.at(-1)?.reason?.kind, "stop");
+  assert.equal(records.length, 1);
+  assert.equal(records[0].sessionId, "dsh-session-sem");
+  assert.equal(records[0].callId, "call-sem-1");
+  assert.equal(records[0].toolName, "mcp__magpie__magpie-memory__memory_search");
+  assert.deepEqual(records[0].ruleIds, ["mem.pub.x.r19"]);
+  assert.match(records[0].argsHash, /^[0-9a-f]{64}$/);
+  assert.equal(JSON.stringify(logs).includes("SECRET_EVIDENCE"), false);
+  assert.equal(JSON.stringify(logs).includes("resume-private"), false);
+  const deferredLog = logs.find((entry) => entry.payload.deferred_to_pre_execute === true);
+  assert.ok(deferredLog);
+  assert.equal(deferredLog.payload.action, "retry");
+  assert.equal(deferredLog.payload.correction_source, "semantic_tool_violation");
+});
+
+test("DSH stream filter hard-blocks when semantic tool deferral lacks identity or marker", async () => {
+  const marked = {
+    action: "retry",
+    status: "violation",
+    reason: "semantic_violation_detected",
+    correction_source: "semantic_tool_violation",
+    ruleIds: ["mem.pub.x.r19"],
+  };
+  const cases = [
+    {
+      request: { messages: [{ role: "user", content: "find my resume" }] },
+      decision: marked,
+      callback: () => true,
+    },
+    {
+      request: {
+        sessionId: "dsh-session-sem",
+        messages: [{ role: "user", content: "find my resume" }],
+      },
+      decision: marked,
+      callback: () => false,
+    },
+    {
+      request: {
+        sessionId: "dsh-session-sem",
+        messages: [{ role: "user", content: "find my resume" }],
+      },
+      decision: {
+        action: "retry",
+        status: "violation",
+        reason: "deterministic_contract_violation",
+      },
+      callback: () => true,
+    },
+  ];
+  for (const scenario of cases) {
+    const filter = createDshStreamFilter({
+      upstreamFactory: () => toolCallStream(
+        "call-sem-2",
+        "memory_search",
+        JSON.stringify({ query: "resume-private" }),
+      ),
+      coordinator: makeCoordinator({ preflight: async () => scenario.decision }),
+      onSemanticToolViolation: scenario.callback,
+    });
+    const output = await collect(filter({ id: "model" }, scenario.request, {}));
+    assert.equal(output.some((chunk) =>
+      chunk.type === "block-end" && chunk.block?.type === "tool-call"), false);
+    assert.equal(output.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  }
+});
+
+test("DSH pre-execute denies a deferred semantic tool call once without rerunning coordinator", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-dsh-semantic-"));
+  try {
+    const ctx = fakeCtx();
+    const env = {
+      [DSH_ENFORCE_PROJECTS_ENV]: dir,
+      SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE: "1",
+      SUPERVISOR_THREE_SOURCE_MEMORY_MODE: "empty",
+      SUPERVISOR_DSH_HOST_VERSION: "0.3.0-rc.4",
+      SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+      SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+    };
+    const registrations = [];
+    const makeStreamFilter = (filterOptions) => (model, context) => {
+      const reviewTurnId = stableInteractionTurnId(
+        { ...context, cwd: context.cwd },
+        "dsh",
+        { deterministicOnly: true },
+      );
+      registrations.push(filterOptions.onSemanticToolViolation({
+        sessionId: context.sessionId ?? null,
+        reviewTurnId,
+        callId: "call-sem-9",
+        toolName: "memory_search",
+        argsHash: dshToolArgsFingerprint("memory_search", { query: "resume-private" }),
+        ruleIds: ["mem.pub.x.r19"],
+        confirmedCandidateId: "mem.pub.x.r19#10",
+      }));
+      return textStream("ok");
+    };
+    const hook = createDshProductionEnforceHook({
+      ctx,
+      cwd: dir,
+      env,
+      makeStreamFilter,
+    });
+    const request = {
+      sessionId: "dsh-session-sem",
+      messages: [{ role: "user", content: "find my resume" }],
+    };
+    const output = await collect(hook.wrapDshStream({
+      request,
+      next: () => textStream("ok"),
+    }));
+    assert.equal(output.some((chunk) => chunk.type === "text-delta"), true);
+    assert.deepEqual(registrations, [true]);
+    const exec = {
+      callId: "call-sem-9",
+      name: "memory_search",
+      arguments: { query: "resume-private" },
+      agent: { id: "dsh-session-sem", session: { header: { cwd: dir } } },
+    };
+    const preflight = await hook.preflightTool({ request, exec });
+    assert.equal(preflight.decision.kind, "deny");
+    assert.equal(preflight.action, "stop");
+    assert.match(preflight.decision.reason, /semantic_violation_detected/);
+    assert.match(preflight.decision.reason, /mem\.pub\.x\.r19/);
+    assert.equal(preflight.decision.reason.includes("resume-private"), false);
+    const logs = readFileSync(env.SUPERVISOR_DSH_ENFORCE_LOG_PATH, "utf8");
+    assert.equal(logs.includes("resume-private"), false);
+    assert.equal(logs.includes("SECRET_EVIDENCE"), false);
+    assert.match(logs, /"action":"stop"/);
+    assert.match(logs, /"status":"blocked"/);
+    assert.match(logs, /"stage":"preflight"/);
+    assert.match(logs, /"reason":"semantic_violation_detected"/);
+    assert.match(logs, /"confirmed_candidate_id":"mem\.pub\.x\.r19#10"/);
+    assert.match(logs, /"rule_ids":\["mem\.pub\.x\.r19"\]/);
+    assert.match(logs, /"model_calls":0/);
+    await collect(hook.wrapDshStream({ request, next: () => textStream("ok") }));
+    assert.deepEqual(registrations, [true, false]);
+    const otherRequest = {
+      sessionId: "dsh-session-other",
+      messages: [{ role: "user", content: "different user request" }],
+    };
+    const other = await hook.preflightTool({
+      request: otherRequest,
+      exec: { callId: "call-other", name: "read", arguments: { path: "README.md" } },
+    });
+    assert.equal(other.decision.kind, "deny");
+    assert.match(other.decision.reason, /coordinator_unavailable/);
+    hook.clearSession("dsh-session-sem");
+    hook.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("DSH two distinct semantic tool violations in one turn defer, deny pre-execute, then allow legal correction", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "supervisor-dsh-semantic-multi-"));
+  try {
+    const ctx = fakeCtx();
+    const env = {
+      [DSH_ENFORCE_PROJECTS_ENV]: dir,
+      SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE: "1",
+      SUPERVISOR_THREE_SOURCE_TEST_EMPTY: "1",
+      SUPERVISOR_THREE_SOURCE_MEMORY_MODE: "empty",
+      SUPERVISOR_DSH_HOST_VERSION: "0.3.0-rc.4",
+      SUPERVISOR_DSH_ENFORCE_LOG_PATH: join(dir, "dsh.jsonl"),
+      SUPERVISOR_DSH_ENFORCE_STATE_PATH: join(dir, "dsh.state.json"),
+    };
+    let registerViolation = null;
+    const deferredRecords = [];
+    const makeStreamFilter = (filterOptions) => {
+      registerViolation = filterOptions.onSemanticToolViolation;
+      return createDshStreamFilter(filterOptions);
+    };
+    const hook = createDshProductionEnforceHook({
+      ctx,
+      cwd: dir,
+      env,
+      makeStreamFilter,
+    });
+    const request = {
+      sessionId: "dsh-session-sem",
+      messages: [{ role: "user", content: "find my resume" }],
+    };
+    const warm = await collect(hook.wrapDshStream({
+      request,
+      next: () => textStream("ready"),
+    }));
+    assert.equal(warm.at(-1)?.type, "finish");
+    assert.equal(typeof registerViolation, "function");
+
+    const runDeferredToolStream = (callId, name, args, ruleIds, candidateId) => {
+      const coordinator = makeCoordinator({
+        preflight: async () => ({
+          action: "retry",
+          status: "violation",
+          reason: "semantic_violation_detected",
+          correction_source: "semantic_tool_violation",
+          ruleIds,
+          confirmed_candidate_id: candidateId,
+          reminder: "SECRET_EVIDENCE",
+        }),
+      });
+      const filter = createDshStreamFilter({
+        upstreamFactory: () => toolCallStream(callId, name, JSON.stringify(args)),
+        coordinator,
+        onSemanticToolViolation: (record) => {
+          const deferred = registerViolation(record);
+          deferredRecords.push({ deferred, callId: record.callId, ruleIds: record.ruleIds });
+          return deferred;
+        },
+      });
+      return collect(filter({ id: "model" }, request, {}));
+    };
+
+    const firstStream = await runDeferredToolStream(
+      "call-sem-a",
+      "memory_search",
+      { query: "resume-private" },
+      ["mem.pub.x.r19"],
+      "mem.pub.x.r19#10",
+    );
+    assert.equal(firstStream.some((chunk) =>
+      chunk.type === "block-end" && chunk.block?.type === "tool-call"), true);
+    assert.equal(firstStream.at(-1)?.reason?.kind, "stop");
+    const secondStream = await runDeferredToolStream(
+      "call-sem-b",
+      "pwsh",
+      { command: "Get-Item README.md" },
+      ["mem.m_1c71bdfda4fd"],
+      "mem.m_1c71bdfda4fd#5",
+    );
+    assert.equal(secondStream.some((chunk) =>
+      chunk.type === "block-end" && chunk.block?.type === "tool-call"), true);
+    assert.equal(secondStream.at(-1)?.reason?.kind, "stop");
+    assert.deepEqual(deferredRecords, [
+      { deferred: true, callId: "call-sem-a", ruleIds: ["mem.pub.x.r19"] },
+      { deferred: true, callId: "call-sem-b", ruleIds: ["mem.m_1c71bdfda4fd"] },
+    ]);
+
+    const agent = { id: "dsh-session-sem", session: { header: { cwd: dir } } };
+    for (const [callId, name, args, ruleId] of [
+      ["call-sem-a", "memory_search", { query: "resume-private" }, "mem.pub.x.r19"],
+      ["call-sem-b", "pwsh", { command: "Get-Item README.md" }, "mem.m_1c71bdfda4fd"],
+    ]) {
+      const preflight = await hook.preflightTool({
+        request,
+        exec: { callId, name, arguments: args, agent },
+      });
+      assert.equal(preflight.decision.kind, "deny");
+      assert.equal(preflight.action, "stop");
+      assert.match(preflight.decision.reason, /semantic_violation_detected/);
+      assert.equal(preflight.decision.reason.includes(ruleId), true);
+    }
+    const corrected = await hook.preflightTool({
+      request,
+      exec: {
+        callId: "call-ok",
+        name: "read",
+        arguments: { path: "README.md" },
+        agent,
+      },
+    });
+    assert.equal(corrected.decision.kind, "allow");
+    assert.equal(corrected.action, "allow");
+    const finalStream = await collect(hook.wrapDshStream({
+      request,
+      next: () => textStream("done"),
+    }));
+    assert.equal(finalStream.some((chunk) =>
+      chunk.type === "text-delta" && chunk.text === "done"), true);
+    assert.equal(finalStream.at(-1)?.reason?.kind, "stop");
+    const logs = readFileSync(env.SUPERVISOR_DSH_ENFORCE_LOG_PATH, "utf8");
+    assert.equal(logs.includes("retry_unsupported"), false);
+    assert.equal(logs.includes("resume-private"), false);
+    assert.equal(logs.includes("Get-Item README.md"), false);
+    assert.equal(logs.includes("SECRET_EVIDENCE"), false);
+    assert.equal(logs.includes("semantic_violation_identity_mismatch"), false);
+    assert.ok((logs.match(/"action":"allow"/g) || []).length >= 1);
+    assert.ok((logs.match(/"reason":"semantic_violation_detected"/g) || []).length >= 2);
+    hook.clearSession("dsh-session-sem");
     hook.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

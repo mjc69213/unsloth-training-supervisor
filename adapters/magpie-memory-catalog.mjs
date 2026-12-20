@@ -1,4 +1,4 @@
-// Process adapter for official Magpie memory prefetch (OMP/Pi shared core).
+// Process adapter for official Magpie memory prefetch (OMP/Pi/DSH shared core).
 //
 // Host observers decide when to enable review; this module only runs the
 // official `magpie tool memory_context/memory_search --json` CLI through async
@@ -97,7 +97,7 @@ export function createMagpieMemoryCatalogProvider({
   const override = typeof env?.SUPERVISOR_MAGPIE_PROJECT === "string"
     ? env.SUPERVISOR_MAGPIE_PROJECT.trim()
     : "";
-  const SUPPORTED_HOSTS = new Set(["omp", "pi"]);
+  const SUPPORTED_HOSTS = new Set(["omp", "pi", "dsh"]);
   return async (catalogHost = host, reviewContext = {}) => {
     if (!SUPPORTED_HOSTS.has(host) || !SUPPORTED_HOSTS.has(catalogHost) ||
         catalogHost !== host) {

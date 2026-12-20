@@ -12,6 +12,7 @@ import { resolve } from "node:path";
 import { createHash } from "node:crypto";
 import {
   check as matcherCheck,
+  effectiveRuleScopesForEntry,
 } from "../src/semantic-rule-matcher.mjs";
 import {
   createTrustedRuleContractRegistry,
@@ -28,6 +29,10 @@ import {
   evaluateBomWriteRule,
   markBomWriteNewFile,
 } from "../src/production-pilot-rule.mjs";
+import {
+  evaluateEverythingSearchRule,
+  isEverythingSearchRuleEntry,
+} from "../src/production-everything-search-rule.mjs";
 import {
   createSemanticStreamCoordinator,
   extractContextFilesFromSystemPrompt,
@@ -107,6 +112,14 @@ function isGitContractEntry(entry) {
     (entry?.version ?? null) === (PRODUCTION_BYPASS_RULE.rule_version ?? null);
 }
 
+function isTrustedPublishedContractEntry(entry) {
+  return Boolean(entry) && (
+    isGitContractEntry(entry) ||
+    isBomContractEntry(entry) ||
+    isEverythingSearchRuleEntry(entry)
+  );
+}
+
 function isBomContractEntry(entry) {
   if (!entry || entry.text_hash !== BOM_WRITE_RULE_TEXT_HASH) return false;
   if (entry.source !== "agents_md" && entry.source !== "magpie_memory") return false;
@@ -136,6 +149,19 @@ function contractDefinitionsForEntries(entries = []) {
       rule_version: bom.version ?? null,
       scopes: [...BOM_WRITE_RULE_SCOPES],
       evaluate: evaluateBomWriteRule,
+    });
+  }
+  for (const entry of entries) {
+    if (!isEverythingSearchRuleEntry(entry)) continue;
+    const scopes = effectiveRuleScopesForEntry(entry);
+    if (scopes.length === 0) continue;
+    definitions.push({
+      source: entry.source,
+      rule_id: entry.rule_id,
+      text_hash: entry.text_hash,
+      rule_version: entry.version ?? null,
+      scopes,
+      evaluate: evaluateEverythingSearchRule,
     });
   }
   return definitions;
@@ -277,6 +303,9 @@ function ttsrDigestAuthorityFor(meta) {
   if (meta?.resolved_ttsr_rules_source === "installed_pi_resolver") {
     return "installed_pi_resolver";
   }
+  if (meta?.resolved_ttsr_rules_source === "dsh_host_rules_dir") {
+    return "dsh_host_rules_dir";
+  }
   return null;
 }
 
@@ -378,6 +407,7 @@ function extractDshAgentInstructionFiles(messages) {
             source_form: "instructions",
             content_sha256: contentHash,
             path: head.path,
+            scope_default: true,
           },
         },
       });
@@ -502,14 +532,21 @@ export function buildProductionThreeSourceSnapshotInput({
     let ttsrStatus = "unavailable";
     let ttsrReason = resolvedTtsrRulesReason ?? "dsh_ttsr_rules_unavailable";
     let ttsrSource = "dsh_wrap_resolvedTtsrRules";
+    let ttsrWarnings = [];
+    let ttsrConfigured = false;
     if (Array.isArray(resolvedTtsrRules) && resolvedTtsrRules.length > 0) {
       ttsrRules = resolvedTtsrRules;
       ttsrStatus = resolvedTtsrRulesStatus ?? "provided";
       ttsrReason = ttsrReason === "dsh_ttsr_rules_unavailable" ? null : ttsrReason;
       if (ttsrStatus === "provided") ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules);
     } else if (typeof ttsrRulesLoader === "function") {
+      ttsrSource = "injected_ttsr_loader";
       try {
         const loaded = ttsrRulesLoader({ cwd: snapshotCwd, home, env });
+        ttsrSource = loaded?.source === "dsh_host_rules_dir"
+          ? "dsh_host_rules_dir" : "injected_ttsr_loader";
+        ttsrWarnings = Array.isArray(loaded?.warnings) ? loaded.warnings : [];
+        ttsrConfigured = loaded?.configured === true;
         if (loaded?.status === "ok" && Array.isArray(loaded.rules)) {
           ttsrRules = loaded.rules;
           ttsrStatus = "provided";
@@ -520,7 +557,6 @@ export function buildProductionThreeSourceSnapshotInput({
       } catch (error) {
         ttsrReason = safeErrorCode(error);
       }
-      ttsrSource = "injected_ttsr_loader";
     }
     const contextReadable = contextFiles.length > 0 || dshPrompt.trim().length > 0;
     const sourceCompleteness = contextReadable
@@ -536,6 +572,7 @@ export function buildProductionThreeSourceSnapshotInput({
       extraEntries: [],
       includeMemoryCatalog: true,
       signal,
+      preservePublishedEntry: isTrustedPublishedContractEntry,
       snapshotMeta: {
         origin: "dsh_context_messages",
         context_files_source: contextFilesSource,
@@ -543,6 +580,8 @@ export function buildProductionThreeSourceSnapshotInput({
         resolved_ttsr_rules_status: ttsrStatus,
         resolved_ttsr_rules_source: ttsrSource,
         ...(ttsrReason ? { resolved_ttsr_rules_reason: ttsrReason } : {}),
+        ...(ttsrWarnings.length > 0 ? { resolved_ttsr_rules_warnings: ttsrWarnings } : {}),
+        resolved_ttsr_rules_configured: ttsrConfigured,
         memory_catalog_source: memoryMode,
         source_completeness: sourceCompleteness,
       },
@@ -686,7 +725,14 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
       }, logMeta);
       return metrics;
     }
-    const snapshot = adaptMemoryToolAdvisory(await coordinator.prepareSnapshot(input), input?.host);
+    const snapshotInput = input?.host === "dsh" &&
+      typeof input?.preservePublishedEntry !== "function"
+      ? { ...input, preservePublishedEntry: isTrustedPublishedContractEntry }
+      : input;
+    const snapshot = adaptMemoryToolAdvisory(
+      await coordinator.prepareSnapshot(snapshotInput),
+      input?.host,
+    );
     const entries = Array.isArray(snapshot?.index?.entries) ? snapshot.index.entries : [];
     const meta = {
       ...(input?.snapshotMeta ?? {}),
@@ -703,7 +749,8 @@ export async function prepareProductionThreeSourceSnapshot(coordinator, input, {
       snapshot?.catalog?.snapshot_meta?.memory_catalog_reason ?? null;
     const sourceCounts = countSources(entries);
     const contractedCount = entries.filter((entry) =>
-      isGitContractEntry(entry) || isBomContractEntry(entry)).length;
+      isGitContractEntry(entry) || isBomContractEntry(entry) ||
+      isEverythingSearchRuleEntry(entry)).length;
     const recallOnlyCount = Math.max(0, entries.length - contractedCount);
     const rawSourceCompleteness = String(meta.source_completeness ?? "unknown").toLowerCase();
     const unavailableStatuses = new Set(["unavailable", "missing", "failed", "error", "not_provided"]);

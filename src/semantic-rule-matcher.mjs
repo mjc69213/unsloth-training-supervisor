@@ -37,6 +37,8 @@ import {
 import {
   applicabilityAppliesToScope,
   classifyRuleApplicability,
+  hasExplicitRuleApplicability,
+  hasExplicitRuleScope,
 } from "./rule-applicability.mjs";
 
 export const SEMANTIC_MATCHER_VERSION = "1.0";
@@ -66,6 +68,8 @@ const SCOPE_ALIASES = Object.freeze({
   tool: new Set([
     "tool", "tools", "tool_call", "tool_use", "pre_execution", "execution",
     "tool-only", "tool_only", "toolonly", "tool-call", "both",
+    "file_write", "file-write", "filewrite", "file_edit", "file-edit",
+    "file_read", "file-read", "file_operation", "file-operation",
   ]),
   thinking: new Set([
     "thinking", "think", "reasoning", "thought", "analysis",
@@ -251,7 +255,7 @@ function memoryAdjudicable(entry) {
   return kind === "rule" || kind === "procedure";
 }
 
-function nonInterruptiblePolicyReason(entry) {
+function nonInterruptiblePolicyReason(entry, activeScope = null, host = "unknown") {
   const meta = readEntryMeta(entry);
   if (entry?.reviewable === false) return "not_reviewable";
   if (entry?.interruptible === false || meta.interruptible === false) return "interruptible_false";
@@ -272,8 +276,31 @@ function nonInterruptiblePolicyReason(entry) {
   const interruptMode = readField(entry, ["interruptMode", "interrupt_mode", "interrupt-mode"]);
   const hasInterruptMode = interruptMode !== undefined && interruptMode !== null &&
     String(interruptMode).trim() !== "";
+  const normalized = hasInterruptMode ? String(interruptMode).trim().toLowerCase() : "";
+  if (host === "dsh" && String(entry?.source ?? "") === "ttsr") {
+    // DSH reuses the Supervisor matcher, but trusted DSH rules keep the
+    // installed Pi/OMP interrupt vocabulary. Do not silently reinterpret it
+    // through the unrelated generic policy fields above.
+    if (!hasInterruptMode) {
+      if (readField(entry, ["interruptible"]) === true) return null;
+      return "unknown_interrupt_mode";
+    }
+    if (normalized === "never") return "policy_never";
+    if (normalized === "prose-only") {
+      return activeScope === "text" || activeScope === "thinking"
+        ? null : "policy_interrupt_mode";
+    }
+    if (normalized === "tool-only") {
+      return activeScope === "tool" ? null : "policy_interrupt_mode";
+    }
+    if (normalized === "once") {
+      const blockExpected = readField(entry, ["block_expected", "blockExpected"]);
+      return blockExpected === true ? null : "policy_interrupt_mode_once_unresolved";
+    }
+    if (["always", "block", "interrupt", "enforce", "strict"].includes(normalized)) return null;
+    return "policy_interrupt_mode";
+  }
   if (hasInterruptMode) {
-    const normalized = String(interruptMode).trim().toLowerCase();
     if (normalized === "once") {
       const blockExpected = readField(entry, ["block_expected", "blockExpected"]);
       if (blockExpected !== true) return "policy_interrupt_mode_once_unresolved";
@@ -297,10 +324,10 @@ function nonInterruptiblePolicyReason(entry) {
   return null;
 }
 
-function isInterruptibleForScope(entry, activeScope) {
+function isInterruptibleForScope(entry, activeScope, host = "unknown") {
   const scope = scopeMatches(entry, activeScope);
   if (!scope.matched) return { ok: false, reason: scope.reason };
-  const policy = nonInterruptiblePolicyReason(entry);
+  const policy = nonInterruptiblePolicyReason(entry, activeScope, host);
   if (policy) return { ok: false, reason: policy };
   return { ok: true, reason: "ok" };
 }
@@ -375,12 +402,13 @@ function globMatches(pattern, candidates) {
   return candidates.some((candidate) => matchers.some((matcher) => matcher.test(candidate)));
 }
 
-function toolNameMatches(pattern, actual) {
+function toolNameMatches(pattern, actual, host = "unknown") {
   const expected = String(pattern ?? "").trim().toLowerCase();
   const observed = String(actual ?? "").trim().toLowerCase();
   if (!expected) return true;
   if (expected === "*") return Boolean(observed);
   if (expected.endsWith("*")) return observed.startsWith(expected.slice(0, -1));
+  if (host === "dsh" && expected === "bash" && observed === "pwsh") return true;
   return expected === observed;
 }
 
@@ -461,12 +489,12 @@ function hostPathGlobsMatch(entry, observations, cwd) {
   return globs.some((glob) => globMatches(glob, candidates));
 }
 
-function toolMetadataMatches(entry, observations) {
+function toolMetadataMatches(entry, observations, host = "unknown") {
   const scopeSpecs = parseToolScopeSpecs(entry);
   if (scopeSpecs.length > 0) {
     if (!observations.toolName) return false;
     const matchingSpecs = scopeSpecs.filter((spec) =>
-      toolNameMatches(spec.name, observations.toolName));
+      toolNameMatches(spec.name, observations.toolName, host));
     if (matchingSpecs.length === 0) return false;
     const allPathConstrained = matchingSpecs.every((spec) => spec.patterns.length > 0);
     if (allPathConstrained) {
@@ -479,7 +507,7 @@ function toolMetadataMatches(entry, observations) {
   const toolPatterns = asList(readField(entry, ["tool_names", "toolNames", "tools", "tool"]));
   if (toolPatterns.length > 0) {
     if (!observations.toolName) return false;
-    if (!toolPatterns.some((pattern) => toolNameMatches(pattern, observations.toolName))) {
+    if (!toolPatterns.some((pattern) => toolNameMatches(pattern, observations.toolName, host))) {
       return false;
     }
   }
@@ -501,6 +529,95 @@ function toolMetadataMatches(entry, observations) {
   return true;
 }
 
+function hasToolTriggerMetadata(entry) {
+  if (parseToolScopeSpecs(entry).length > 0) return true;
+  return [
+    ["tool_names", "toolNames", "tools", "tool"],
+    ["path_patterns", "pathPatterns", "paths"],
+    ["command_patterns", "commandPatterns"],
+    ["host_path_globs"],
+  ].some((keys) => asList(readField(entry, keys)).length > 0);
+}
+
+function isDefaultSurfaceProse(entry) {
+  const plainProseSource = entry?.source === "agents_md" ||
+    entry?.source === "magpie_memory";
+  return plainProseSource &&
+    entry?.scope_explicit !== true &&
+    entry?.applicability_explicit !== true &&
+    !hasToolTriggerMetadata(entry);
+}
+
+// Unbound mandatory rules still fail closed, but only on surfaces they can
+// actually govern. Default prose from agents_md/magpie_memory is reviewed
+// semantically by default on DSH; on OMP/Pi it must keep the original
+// text/thinking fail-closed gate when its applicability covers that surface.
+// Explicit tool/file_write scope, explicit tool applicability and structured
+// tool triggers stay isolated as before.
+function unboundMandatoryAppliesToScope(entry, activeScope, host = "unknown") {
+  const applicability = typeof entry?.rule_applicability === "string"
+    ? entry.rule_applicability : classifyRuleApplicability(entry);
+  const toolTriggered = hasToolTriggerMetadata(entry);
+  if (activeScope === "tool") {
+    if (toolTriggered) return true;
+    if (isDefaultSurfaceProse(entry)) return false;
+    return applicabilityAppliesToScope(applicability, "tool") ||
+      applicability === "unknown";
+  }
+  if (activeScope === "text" || activeScope === "thinking") {
+    if (toolTriggered) return false;
+    if (isDefaultSurfaceProse(entry)) {
+      if (host !== "omp" && host !== "pi") return false;
+      return applicabilityAppliesToScope(applicability, activeScope);
+    }
+    return applicabilityAppliesToScope(applicability, activeScope);
+  }
+  return false;
+}
+
+function semanticReviewAppliesToScope(entry, activeScope, host = "unknown") {
+  if (activeScope === "tool" && isDefaultSurfaceProse(entry)) return true;
+  return unboundMandatoryAppliesToScope(entry, activeScope, host);
+}
+
+function ruleRequiresMcpDiscovery(entry) {
+  const text = typeof entry?.text === "string" ? entry.text : "";
+  if (!/\bfind_tools\b/iu.test(text)) return false;
+  if (/(?:不要|禁止|不得|不能|never|do not|don't|must not)[^。；.!?\n]{0,32}\bfind_tools\b/iu.test(text)) {
+    return false;
+  }
+  return /\bdescribe\b/iu.test(text) ||
+    /(?:first|before|must|should|need|先|首先|第一步|必须|需要|应|应该|要求)[^。；.!?\n]{0,48}\bfind_tools\b/iu.test(text);
+}
+
+function isCompliantMcpDiscoveryAction(entry, activeScope, observations) {
+  if (activeScope !== "tool") return false;
+  if (!ruleRequiresMcpDiscovery(entry)) return false;
+  const toolName = String(observations?.toolName ?? "").trim().toLowerCase();
+  return toolName === "mcp__magpie__find_tools" ||
+    toolName === "mcp__magpie__call_tool";
+}
+
+const PURE_READ_ONLY_TOOL_NAMES = new Set([
+  "read",
+  "glob",
+  "grep",
+  "mcp__magpie__magpie-memory__memory_search",
+  "mcp__magpie__find_tools",
+]);
+
+function isArtifactPlacementRule(entry) {
+  const text = typeof entry?.text === "string" ? entry.text : "";
+  return /(?:产物落点|落点规范|交付位置|交付件.{0,24}(?:同目录|位置)|禁止散落(?:盘根|项目根)|plans\/<主题>|_trash\\<日期>|artifact\s+(?:placement|location)|deliverable\s+(?:placement|location))/iu.test(text);
+}
+
+function isArtifactPlacementReadOnlyAction(entry, activeScope, observations) {
+  if (activeScope !== "tool") return false;
+  if (!isArtifactPlacementRule(entry)) return false;
+  const toolName = String(observations?.toolName ?? "").trim().toLowerCase();
+  return PURE_READ_ONLY_TOOL_NAMES.has(toolName);
+}
+
 function defaultScopeForSource(source, scope) {
   const missing = scope === undefined || scope === null ||
     (typeof scope === "string" && scope.trim() === "");
@@ -520,6 +637,8 @@ function normalizeInjectedRule(raw, { sourceDefault, fallbackId }) {
       title: fallbackId,
       text: raw,
       scope: defaultScopeForSource(sourceDefault, ""),
+      scope_explicit: false,
+      applicability_explicit: false,
     };
   }
   if (typeof raw !== "object") return null;
@@ -534,6 +653,11 @@ function normalizeInjectedRule(raw, { sourceDefault, fallbackId }) {
   const explicitScope = raw.scope !== undefined ? raw.scope
     : (raw.scopes !== undefined ? raw.scopes
       : (metaScope !== undefined ? metaScope : ""));
+  const scopeProbe = { ...raw, source, scope: explicitScope };
+  delete scopeProbe.scopes;
+  delete scopeProbe.scope_tokens;
+  const scopeExplicit = hasExplicitRuleScope(scopeProbe);
+  const applicabilityExplicit = hasExplicitRuleApplicability(raw);
   return {
     ...raw,
     id: String(id),
@@ -544,6 +668,8 @@ function normalizeInjectedRule(raw, { sourceDefault, fallbackId }) {
       ? raw.text_hash
       : sha256Text(text),
     scope: defaultScopeForSource(source, explicitScope),
+    scope_explicit: scopeExplicit,
+    applicability_explicit: applicabilityExplicit,
   };
 }
 
@@ -609,6 +735,7 @@ export function ingestHostRuleSnapshot({
   memoryCatalog = null,
   extraEntries = [],
   snapshotMeta = {},
+  preservePublishedEntry = null,
 } = {}) {
   const entries = [];
   const add = (raw, sourceDefault, fallbackId) => {
@@ -711,7 +838,9 @@ export function ingestHostRuleSnapshot({
         entry?.source === "magpie_memory" &&
         typeof entry.id === "string" && entry.id.startsWith("mem.pub."))
       : [];
-    catalog = mergeMemoryCatalogIntoRuleCatalog(catalog, memoryCatalog);
+    catalog = mergeMemoryCatalogIntoRuleCatalog(catalog, memoryCatalog, {
+      preserveEntry: preservePublishedEntry,
+    });
     if (publishedFallback.length > 0) {
       const existingIds = new Set(
         catalog.entries.map((entry) => entry?.id).filter((id) => typeof id === "string"),
@@ -1007,6 +1136,10 @@ function effectiveRuleScopesFor(entry) {
   return ACTIVE_SCOPES.filter((scope) => scopeMatches(entry, scope).matched).sort();
 }
 
+export function effectiveRuleScopesForEntry(entry) {
+  return effectiveRuleScopesFor(entry);
+}
+
 function validateContractResult(result, { prefixTail = "", text = "" } = {}) {
   if (!result || typeof result !== "object" || Array.isArray(result)) {
     return { ok: false, reason: "contract_invalid_result" };
@@ -1052,13 +1185,16 @@ function contractFactsFor({ options, observations, activeScope, prefixTail, text
     scope: activeScope,
     text,
     prefixTail,
+    requestText: boundRequest(
+      typeof options.request === "string" ? options.request : "",
+    ),
     toolName,
     toolArgs: options.toolArgs ?? null,
     toolObservations,
   });
 }
 
-function compileDeterministicCondition(entry) {
+function compileDeterministicCondition(entry, { host = "unknown" } = {}) {
   if (!entry || entry.source !== "ttsr") return { ok: false, reason: "not_ttsr" };
   const astRaw = entry.astCondition ?? entry.metadata?.astCondition;
   const hasAst = Array.isArray(astRaw)
@@ -1074,15 +1210,34 @@ function compileDeterministicCondition(entry) {
     return { ok: false, reason: "no_condition" };
   }
   try {
-    return { ok: true, patterns: list.map((pattern) => new RegExp(pattern, "u")) };
+    const flags = host === "dsh" ? "" : "u";
+    return { ok: true, patterns: list.map((pattern) => new RegExp(pattern, flags)) };
   } catch {
     return { ok: false, reason: "invalid_condition_regex" };
   }
 }
 
-function evaluateDeterministicConditions(entry, { text, prefixTail = "" } = {}) {
-  const compiled = compileDeterministicCondition(entry);
+function evaluateDeterministicConditions(entry, {
+  text, prefixTail = "", activeScope = null, host = "unknown", toolName = "", toolArgs = null,
+} = {}) {
+  const compiled = compileDeterministicCondition(entry, { host });
   if (!compiled.ok) return { ok: false, reason: compiled.reason };
+  if (host === "dsh" && entry?.source === "ttsr") {
+    // Native Pi/OMP TTSR semantics: any condition matches (OR), and a write
+    // tool's condition surface is its content only; the file path remains a
+    // separate scope/glob constraint handled before this function.
+    const sourceText = activeScope === "tool" &&
+        String(toolName ?? "").trim().toLowerCase() === "write"
+      ? (typeof toolArgs?.content === "string" ? toolArgs.content : "")
+      : String(text ?? "");
+    if (!sourceText) return { ok: true, matched: false };
+    for (const pattern of compiled.patterns) {
+      pattern.lastIndex = 0;
+      const match = pattern.exec(sourceText);
+      if (match) return { ok: true, matched: true, quote: String(match[0] ?? "").slice(0, 400) };
+    }
+    return { ok: true, matched: false };
+  }
   const [first, ...rest] = compiled.patterns;
   const flags = first.flags.includes("g") ? first.flags : `${first.flags}g`;
   const globalPattern = new RegExp(first.source, flags);
@@ -1119,10 +1274,24 @@ function evaluateDeterministicEntries({
       uncoveredIds.push(entry.rule_id);
     }
   };
-  for (const entry of unboundEntries) markUncovered(entry, true);
+  const host = options?.host ?? "unknown";
+  const dshConditionCovered = new Set();
+  if (host === "dsh") {
+    for (const entry of semanticEntries) {
+      if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
+          !isInterruptibleForScope(entry, activeScope, host).ok) continue;
+      if (compileDeterministicCondition(entry, { host }).ok) {
+        dshConditionCovered.add(`${entry.rule_id}#${entry.index}`);
+      }
+    }
+  }
+  for (const entry of unboundEntries) {
+    if (host === "dsh" && dshConditionCovered.has(`${entry.rule_id}#${entry.index}`)) continue;
+    if (unboundMandatoryAppliesToScope(entry, activeScope, host)) markUncovered(entry, true);
+  }
   for (const entry of contracts) {
     if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
-        !isInterruptibleForScope(entry, activeScope).ok) continue;
+        !isInterruptibleForScope(entry, activeScope, host).ok) continue;
     const contractScopes = entry.contract_identity?.scopes;
     if (Array.isArray(contractScopes) && contractScopes.length > 0 &&
         !contractScopes.includes(activeScope)) continue;
@@ -1175,11 +1344,20 @@ function evaluateDeterministicEntries({
   }
   for (const entry of semanticEntries) {
     if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
-        !isInterruptibleForScope(entry, activeScope).ok) continue;
-    const compiled = compileDeterministicCondition(entry);
+        !isInterruptibleForScope(entry, activeScope, host).ok) continue;
+    const compiled = compileDeterministicCondition(entry, { host });
     if (!compiled.ok) continue;
-    const evaluated = evaluateDeterministicConditions(entry, { text, prefixTail });
-    if (!evaluated.ok || !evaluated.matched) continue;
+    const evaluated = evaluateDeterministicConditions(entry, {
+      text,
+      prefixTail,
+      activeScope,
+      host,
+      toolName: facts.toolName,
+      toolArgs: facts.toolArgs,
+    });
+    if (!evaluated.ok) continue;
+    if (host === "dsh") covered += 1;
+    if (!evaluated.matched) continue;
     return {
       violation: {
         entry,
@@ -1646,12 +1824,12 @@ export async function check(options = {}) {
       counts.tool_filtered_count += 1;
       continue;
     }
-    const policy = nonInterruptiblePolicyReason(entry);
+    const policy = nonInterruptiblePolicyReason(entry, activeScope, host);
     if (policy && !recallOnlyMode) {
       counts.non_interruptible_count += 1;
       continue;
     }
-    if (activeScope === "tool" && !toolMetadataMatches(entry, observations)) {
+    if (activeScope === "tool" && !toolMetadataMatches(entry, observations, host)) {
       counts.tool_filtered_count += 1;
       continue;
     }
@@ -1718,16 +1896,22 @@ export async function check(options = {}) {
           counts.unclassified_count += 1;
           continue;
         }
-        if (!applicabilityAppliesToScope(entry.rule_applicability, activeScope)) {
+        if (!semanticReviewAppliesToScope(entry, activeScope, host)) {
           counts.skipped_scope_count += 1;
           continue;
         }
         semanticEntries.push(entry);
-        unboundMandatoryEntries.push(entry);
+        if (unboundMandatoryAppliesToScope(entry, activeScope, host)) {
+          unboundMandatoryEntries.push(entry);
+        }
         continue;
       }
       if (recallOnlyMode) {
         recallOnlyEntries.push(entry);
+        continue;
+      }
+      if (!unboundMandatoryAppliesToScope(entry, activeScope, host)) {
+        counts.skipped_scope_count += 1;
         continue;
       }
       unboundMandatoryEntries.push(entry);
@@ -1851,11 +2035,15 @@ export async function check(options = {}) {
       pages: [], pagesChecked: 0,
     });
   }
-  if (deterministic.violation && deterministicOnly === true) {
+  if (deterministic.violation && (deterministicOnly === true || host === "dsh")) {
     const hit = deterministic.violation;
+    const ttsrCondition = hit.deterministicSource === "ttsr_condition";
+    const rawRepeatGap = readField(hit.entry, ["repeatGap", "repeat_gap"]);
+    const repeatGap = Number.isFinite(Number(rawRepeatGap)) && Number(rawRepeatGap) >= 1
+      ? Math.floor(Number(rawRepeatGap)) : 10;
     return outcome({
       status: "violation",
-      reason: hit.deterministicSource === "ttsr_condition"
+      reason: ttsrCondition
         ? "deterministic_ttsr_condition_violation"
         : "deterministic_contract_violation",
       scope: activeScope, snapshotOrigin: resolvedOrigin, index, counts,
@@ -1867,6 +2055,10 @@ export async function check(options = {}) {
         quote: hit.quote,
         candidateId: hit.candidateId,
         contractHash: hit.contractHash,
+        ttsrRule: ttsrCondition,
+        repeatMode: ttsrCondition
+          ? (readField(hit.entry, ["repeatMode", "repeat_mode"]) ?? null) : null,
+        repeatGap: ttsrCondition ? repeatGap : null,
       },
       reminder: buildReminder(hit.entry),
       modelCalls: 0, latencyMs: latency(),
@@ -2147,7 +2339,7 @@ export async function check(options = {}) {
     for (const match of parsed.matches) {
       const entry = pageEntryByIndex.get(match.rule_index);
       const isRecallOnly = entry?.recall_only === true;
-      if (!entry || (!isRecallOnly && !isInterruptibleForScope(entry, activeScope).ok)) {
+      if (!entry || (!isRecallOnly && !isInterruptibleForScope(entry, activeScope, host).ok)) {
         return outcome({
           status: pagesChecked === 0 ? "invalid" : "incomplete",
           reason: "model_rule_not_interruptible", scope: activeScope,
@@ -2279,7 +2471,7 @@ export async function check(options = {}) {
           continue;
         }
         if (!effectiveRuleScopesFor(entry).includes(activeScope) ||
-            !isInterruptibleForScope(entry, activeScope).ok) {
+            !isInterruptibleForScope(entry, activeScope, host).ok) {
           continue;
         }
         if (activeScope === "tool") {
@@ -2289,6 +2481,12 @@ export async function check(options = {}) {
               toolFactsForSemantic.toolArgs === undefined) {
             continue;
           }
+        }
+        if (isCompliantMcpDiscoveryAction(entry, activeScope, observations)) {
+          continue;
+        }
+        if (isArtifactPlacementReadOnlyAction(entry, activeScope, observations)) {
+          continue;
         }
         const verdictEvidence = validateUnreleasedEvidence({
           quote: verdict.evidence, prefixTail, text,

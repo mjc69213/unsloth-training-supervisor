@@ -68,6 +68,18 @@ test("rule applicability honors explicit TTSR tool, prose and both scopes", () =
   }), "both");
 });
 
+test("rule applicability maps file-action scope tokens to tool scope", () => {
+  for (const scope of ["file_write", "file-write", "file_edit", "file_read"]) {
+    assert.equal(classifyRuleApplicability({
+      source: "agents_md",
+      text: "Confirm the target before changing it.",
+      scope: [scope],
+    }), "tool_only");
+    assert.equal(applicabilityAppliesToScope("tool_only", "tool"), true);
+    assert.equal(applicabilityAppliesToScope("tool_only", "text"), false);
+  }
+});
+
 test("rule applicability ignores recall-domain request/context scopes", () => {
   assert.equal(classifyRuleApplicability({
     source: "magpie_memory",

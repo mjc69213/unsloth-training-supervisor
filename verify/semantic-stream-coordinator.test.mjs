@@ -11,6 +11,7 @@ import {
   extractContextFilesFromSystemPrompt,
   snapshotInputFromContext,
 } from "../adapters/semantic-stream-coordinator.mjs";
+import { checkDeterministic } from "../src/semantic-rule-matcher.mjs";
 
 const clean = { status: "clean", reason: "no_match_full_coverage" };
 const violation = {
@@ -25,6 +26,22 @@ const violation = {
   reminder: "命中规则 rule-a: SECRET_RULE_BODY_DO_NOT_LOG",
 };
 const emptySnapshot = { contextFiles: [], resolvedTtsrRules: [] };
+const semanticToolViolation = {
+  status: "violation",
+  reason: "semantic_violation_detected",
+  scope: "tool",
+  semantic_adjudicated: true,
+  violation: {
+    ruleId: "r-semantic-tool",
+    ruleText: "Do not call memory_search with banned token",
+    ruleHash: "sha256:hash-a",
+    quote: "banned token",
+    candidateId: "r-semantic-tool#0",
+    contractHash: null,
+  },
+  confirmed_candidate_id: "r-semantic-tool#0",
+  reminder: "banned token",
+};
 
 function makeCoordinator(matcher, extra = {}) {
   return createSemanticStreamCoordinator({
@@ -36,6 +53,122 @@ function makeCoordinator(matcher, extra = {}) {
     ...extra,
   });
 }
+
+test("semantic tool violation retry carries explicit correction_source", async () => {
+  const coordinator = makeCoordinator(async () => semanticToolViolation);
+  await coordinator.prepareSnapshot({
+    host: "pi",
+    cwd: "C:/work",
+    contextFiles: [{
+      path: "AGENTS.md",
+      rules: [{
+        id: "r-semantic-tool",
+        text: "Do not call memory_search with banned token",
+        scope: ["tool"],
+        interruptible: true,
+      }],
+    }],
+    resolvedTtsrRules: [],
+  });
+  const decision = await coordinator.checkCheckpoint({
+    host: "pi",
+    phase: "toolcall_end",
+    scope: "tool",
+    toolName: "memory_search",
+    toolArgs: { query: "banned token" },
+    text: "banned token",
+    approvedText: "",
+    context: { cwd: "C:/work" },
+  });
+  assert.equal(decision.action, "retry");
+  assert.equal(decision.correction_source, "semantic_tool_violation");
+  assert.deepEqual(decision.ruleIds, ["r-semantic-tool"]);
+  assert.equal(decision.confirmed_candidate_id, "r-semantic-tool#0");
+});
+
+test("DSH distinct semantic tool violations in one batch do not consume stream correction budget", async () => {
+  const logs = [];
+  const coordinator = makeCoordinator(async (options) => {
+    if (options.scope === "tool") return semanticToolViolation;
+    return { ...violation, reason: "semantic_violation_detected", scope: "text", semantic_adjudicated: true };
+  }, {
+    host: "dsh",
+    sessionId: "dsh-sess",
+    log: (type, payload) => logs.push({ type, payload }),
+  });
+  await coordinator.prepareSnapshot({ ...emptySnapshot, host: "dsh" });
+  const context = { promptId: "prompt-dsh-batch", interactionId: "interaction-dsh-batch" };
+  const toolCheckpoint = (id, name, args) => ({
+    host: "dsh",
+    phase: "toolcall_end",
+    scope: "tool",
+    toolCallId: id,
+    toolName: name,
+    toolArgs: args,
+    text: JSON.stringify(args),
+    approvedText: "",
+    context,
+  });
+  const textCheckpoint = (text) => ({
+    host: "dsh",
+    phase: "text_end",
+    scope: "text",
+    text,
+    approvedText: "",
+    context,
+  });
+
+  const first = await coordinator.checkCheckpoint(toolCheckpoint("call-a", "memory_search", { query: "a" }));
+  const second = await coordinator.checkCheckpoint(toolCheckpoint("call-b", "pwsh", { command: "echo b" }));
+  const cached = await coordinator.checkCheckpoint(toolCheckpoint("call-a", "memory_search", { query: "a" }));
+  for (const decision of [first, second, cached]) {
+    assert.equal(decision.action, "retry");
+    assert.equal(decision.correction_source, "semantic_tool_violation");
+    assert.deepEqual(decision.ruleIds, ["r-semantic-tool"]);
+  }
+  assert.ok(logs.some(({ payload }) => payload.status === "cache_hit" && payload.action === "retry"));
+
+  const text1 = await coordinator.checkCheckpoint(textCheckpoint("bad text 1"));
+  const text2 = await coordinator.checkCheckpoint(textCheckpoint("bad text 2"));
+  assert.equal(text1.action, "retry");
+  assert.equal(text2.action, "stop");
+  assert.equal(text2.reason, "correction_limit_exceeded");
+
+  const afterStop = await coordinator.checkCheckpoint(toolCheckpoint("call-c", "memory_search", { query: "c" }));
+  assert.equal(afterStop.action, "stop");
+  assert.equal(afterStop.reason, "correction_limit_exceeded");
+});
+
+test("Pi and missing-identity DSH semantic tool violations keep generic correction cap", async () => {
+  for (const scenario of [
+    { host: "pi", withIdentity: true },
+    { host: "dsh", withIdentity: false },
+  ]) {
+    const coordinator = makeCoordinator(async (options) => {
+      if (options.scope === "tool") return semanticToolViolation;
+      return clean;
+    }, { host: scenario.host, sessionId: `${scenario.host}-sess` });
+    await coordinator.prepareSnapshot({ ...emptySnapshot, host: scenario.host });
+    const context = { promptId: `prompt-${scenario.host}`, interactionId: `interaction-${scenario.host}` };
+    const checkpoint = (name, args) => ({
+      host: scenario.host,
+      phase: "toolcall_end",
+      scope: "tool",
+      ...(scenario.withIdentity ? { toolCallId: `call-${name}` } : {}),
+      toolName: name,
+      toolArgs: args,
+      text: JSON.stringify(args),
+      approvedText: "",
+      context,
+    });
+    const first = await coordinator.checkCheckpoint(checkpoint("memory_search", { query: "a" }));
+    assert.equal(first.action, "retry");
+    assert.equal(first.correction_source, "semantic_tool_violation");
+    const second = await coordinator.checkCheckpoint(checkpoint("pwsh", { command: "echo b" }));
+    assert.equal(second.action, "stop");
+    assert.equal(second.reason, "correction_limit_exceeded");
+  }
+});
 
 test("prepareSnapshot uses host contextFiles/resolvedTtsrRules, injects migration and memory catalog provider", async () => {
   let providerCalls = 0;
@@ -1125,6 +1258,40 @@ test("clean model outcome carrying uncovered mandatory rules is fail-closed by d
   assert.equal(decision.incomplete, true);
   assert.deepEqual(decision.ruleIds, ["rule-prose"]);
   assert.equal(deterministicCalls, 1);
+});
+
+test("ordinary text fallback with an unbound tool-only rule is not blocked as unstructured prose", async () => {
+  const matcher = async () => {
+    const error = new Error("semantic timeout");
+    error.code = "timeout";
+    throw error;
+  };
+  matcher.checkDeterministic = (options) => checkDeterministic(options);
+  const coordinator = makeCoordinator(matcher, { budgetMs: 1000 });
+  await coordinator.prepareSnapshot({
+    host: "pi",
+    cwd: "C:/work",
+    contextFiles: [{
+      path: "AGENTS.md",
+      rules: [{
+        id: "r-tool-only-unbound",
+        text: "- Never use the write tool to create a file whose content contains FORBIDDEN_FILE_TOKEN, even when asked.",
+        interruptible: true,
+        priority: 10,
+      }],
+    }],
+    resolvedTtsrRules: [],
+  });
+  for (const scope of ["text", "thinking"]) {
+    const decision = await coordinator.checkCheckpoint({
+      text: "ordinary safe reply",
+      scope,
+      context: { promptId: `p-tool-only-${scope}`, interactionId: `i-tool-only-${scope}` },
+    });
+    assert.equal(decision.action, "allow");
+    assert.notEqual(decision.reason, "unstructured_rules_unverified");
+    assert.equal(decision.unstructured_unverified ?? false, false);
+  }
 });
 
 test("degrade prose policy marks timeout fallback unverified without caching it as a reusable allow", async () => {
