@@ -166,11 +166,31 @@ test("buildPiSnapshotInput loads Pi TTSR rules when context does not provide the
   }), "utf8");
 
   const input = buildPiSnapshotInput({ messages: [] }, { cwd: home, home, env: {} });
-  assert.equal(input.snapshotMeta.resolved_ttsr_rules_status, "provided");
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_status, "advisory");
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_reason, "directory_advisory");
   assert.equal(input.snapshotMeta.resolved_ttsr_rules_source, "src/ttsr-rules-source.mjs");
   assert.equal(input.resolvedTtsrRules.length, 1);
   assert.equal(input.resolvedTtsrRules[0].name, "loaded");
   assert.equal(input.resolvedTtsrRules[0].text, "Loaded body");
+});
+
+test("buildPiSnapshotInput marks caller-supplied TTSR loader as provided", (t) => {
+  const rules = [{
+    id: "ttsr.caller",
+    name: "caller",
+    text: "Caller body",
+    content: "Caller body",
+    scope: ["text", "tool"],
+  }];
+  const input = buildPiSnapshotInput({ messages: [] }, {
+    cwd: tempDir(t),
+    ttsrRulesLoader() {
+      return { status: "ok", rules };
+    },
+  });
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_status, "provided");
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_source, "src/ttsr-rules-source.mjs");
+  assert.deepEqual(input.resolvedTtsrRules, rules);
 });
 
 test("preparePiSnapshot forwards loaded TTSR rules and logs status", async (t) => {
@@ -198,9 +218,11 @@ test("preparePiSnapshot forwards loaded TTSR rules and logs status", async (t) =
   assert.equal(seenInput.resolvedTtsrRules.length, 1);
   assert.equal(seenInput.resolvedTtsrRules[0].name, "prepared");
   assert.equal(result.ok, true);
-  assert.equal(result.resolved_ttsr_rules_status, "provided");
+  assert.equal(result.resolved_ttsr_rules_status, "advisory");
+  assert.equal(result.resolved_ttsr_rules_reason, "directory_advisory");
   assert.equal(logged.some((entry) => entry.event === "rule_snapshot" &&
-    entry.status === "ready" && entry.resolved_ttsr_rules_status === "provided"), true);
+    entry.status === "ready" && entry.resolved_ttsr_rules_status === "advisory" &&
+    entry.resolved_ttsr_rules_reason === "directory_advisory"), true);
 });
 
 test("buildPiSnapshotInput keeps unavailable fail-open status when loader fails", (t) => {
