@@ -32,6 +32,10 @@ import {
   createPilotSessionState,
   createProductionPilotAttempt,
 } from "./production-pilot-wiring.mjs";
+import {
+  createOnDemandThreeSourceInjection,
+  isOnDemandRuleInjectionEnabled,
+} from "./on-demand-three-source.mjs";
 
 export const ENFORCE_MODE = "production_enforce_opt_in";
 export const ENFORCE_RECEIPT_STRING_MAX = 120;
@@ -534,6 +538,16 @@ export function createProductionEnforceHook({
     receiptWriter.emit(event, payload, meta);
   }
 
+  const onDemandSession = threeSourceEnabled && host !== "dsh" &&
+    isOnDemandRuleInjectionEnabled(env)
+    ? createOnDemandThreeSourceInjection({
+      host,
+      env,
+      now,
+      log: (event, payload = {}, meta = {}) => safeLog(event, payload, meta),
+    })
+    : null;
+
   function publishCoordinator(coordinator, snapshot, mode, context) {
     if (typeof onCoordinator !== "function") return;
     try {
@@ -655,10 +669,25 @@ export function createProductionEnforceHook({
         const coordinator = threeSource.requestCoordinator(snapshotPromise, {
           verifyNativeWrite,
         });
-        publishCoordinator(coordinator, null, THREE_SOURCE_MODE, context);
+        const onDemandRequest = onDemandSession
+          ? onDemandSession.createRequest({
+            context,
+            options,
+            snapshotPromise,
+            verifyNativeWrite,
+            activeGate,
+          })
+          : null;
+        const effectiveCoordinator = onDemandRequest
+          ? onDemandRequest.wrapCoordinator(coordinator)
+          : coordinator;
+        const effectiveUpstreamFactory = onDemandRequest
+          ? onDemandRequest.wrapUpstreamFactory(upstreamFactory)
+          : upstreamFactory;
+        publishCoordinator(effectiveCoordinator, null, THREE_SOURCE_MODE, context);
         filter = makeStreamFilter({
-          upstreamFactory,
-          coordinator,
+          upstreamFactory: effectiveUpstreamFactory,
+          coordinator: effectiveCoordinator,
           maxRetries: 1,
           log: safeLog,
           ...(activeGate ? { gate: activeGate } : {}),

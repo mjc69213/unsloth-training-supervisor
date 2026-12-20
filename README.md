@@ -179,6 +179,18 @@ SUPERVISOR_OUTPUT_REVIEW_DISABLED=0
 `adapters/shadow-gateway.mjs` 中配置的固定单例
 `group/drc-local-supervisor`。
 
+可选的 Pi/OMP 按规则按需注入：仅在完整三源监督开启
+（`SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE=1`，且未启用 BOM 试点）时，
+设置 `SUPERVISOR_ON_DEMAND_RULE_INJECTION=1`，并通过
+`SUPERVISOR_ON_DEMAND_CONTRACT_PATH` 或 `SUPERVISOR_ON_DEMAND_CONTRACT`
+提供显式迁移契约。取消该变量或设为 `0` 即回退到始终发送宿主原始提示词。
+可信证明由包装器在核验真实宿主来源、官方 Magpie 目录与规则契约后签发；
+配置内自报证明不会生效，缺少、失效、降级或来源不完整时保留原文。
+当前支持登记的精确规则条目：具备可信可执行契约且版本、范围、路径和内容
+全部匹配的 AGENTS.md 规则（BOM 写入、Everything 文件检索、禁止破坏性 Git）
+以及同版本匹配官方完整目录的 Magpie 记录；确定性 TTSR、`RULES.md`、
+全局/粘滞/未知范围及新增或变更规则始终保留原文。
+
 ## 构建与测试
 
 ```sh

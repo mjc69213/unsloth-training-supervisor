@@ -391,7 +391,7 @@ function expandBraces(pattern) {
     expandBraces(`${prefix}${part}${suffix}`));
 }
 
-function globMatches(pattern, candidates) {
+export function globMatches(pattern, candidates) {
   let matchers;
   try {
     matchers = expandBraces(normalizePath(pattern)).map((item) => globToRegExp(item));
@@ -402,7 +402,7 @@ function globMatches(pattern, candidates) {
   return candidates.some((candidate) => matchers.some((matcher) => matcher.test(candidate)));
 }
 
-function toolNameMatches(pattern, actual, host = "unknown") {
+export function toolNameMatches(pattern, actual, host = "unknown") {
   const expected = String(pattern ?? "").trim().toLowerCase();
   const observed = String(actual ?? "").trim().toLowerCase();
   if (!expected) return true;
@@ -412,7 +412,7 @@ function toolNameMatches(pattern, actual, host = "unknown") {
   return expected === observed;
 }
 
-function collectToolObservations({ toolName = null, toolMeta = null, toolArgs = null, cwd = "" } = {}) {
+export function collectToolObservations({ toolName = null, toolMeta = null, toolArgs = null, cwd = "" } = {}) {
   const sources = [];
   if (toolMeta && typeof toolMeta === "object") sources.push(toolMeta);
   if (toolArgs && typeof toolArgs === "object") sources.push(toolArgs);

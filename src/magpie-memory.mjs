@@ -628,17 +628,24 @@ export function mergeMemoryCatalogIntoRuleCatalog(baseCatalog, memoryCatalog, op
     const kind = entry.kind ?? "unknown";
     kinds[kind] = (kinds[kind] ?? 0) + 1;
   }
+  const appliedMeta = {
+    ...meta,
+    status: "ok",
+    applied: true,
+    count: mapped.length,
+    kinds,
+    reason: null,
+    error: null,
+  };
+  Object.defineProperty(appliedMeta, "records", {
+    value: Array.isArray(memoryCatalog.records) ? memoryCatalog.records : [],
+    enumerable: false,
+    configurable: false,
+    writable: false,
+  });
   return {
     ...base,
     entries: [...remaining, ...mapped],
-    memory_catalog: {
-      ...meta,
-      status: "ok",
-      applied: true,
-      count: mapped.length,
-      kinds,
-      reason: null,
-      error: null,
-    },
+    memory_catalog: appliedMeta,
   };
 }

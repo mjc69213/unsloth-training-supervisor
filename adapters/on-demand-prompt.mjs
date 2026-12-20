@@ -648,7 +648,7 @@ function hasDuplicatePiContextFiles(targetOptions) {
   return false;
 }
 
-function resolvePiContextTarget({ systemPromptOptions = null, context = null } = {}) {
+export function resolvePiContextTarget({ systemPromptOptions = null, context = null } = {}) {
   if (systemPromptOptions && typeof systemPromptOptions === "object") {
     return { targetOptions: systemPromptOptions, mode: "systemPromptOptions" };
   }
