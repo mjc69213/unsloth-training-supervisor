@@ -730,6 +730,8 @@ export function createSemanticStreamCoordinator(options = {}) {
         incomplete: false,
         deterministic_fallback: true,
         deterministic_only: true,
+        deterministic_covered_count: Number.isFinite(deterministicOutcome?.deterministic_covered_count)
+          ? Math.max(0, Math.floor(deterministicOutcome.deterministic_covered_count)) : 0,
         unstructured_prose_policy: normalizedProsePolicy,
         unstructured_unverified: false,
         breaker_state: breaker.state,
@@ -1220,6 +1222,13 @@ export function createSemanticStreamCoordinator(options = {}) {
       promptId: promptId ?? undefined,
       turnId: turnId ?? undefined,
       requestId: requestId ?? undefined,
+      ...(checkpoint.trustedContractCleanGate === true
+        ? {
+            trustedContractCleanGate: true,
+            trustedContractRuleIds: Array.isArray(checkpoint.trustedContractRuleIds)
+              ? checkpoint.trustedContractRuleIds : [],
+          }
+        : {}),
     };
     const fallbackContext = {
       state, checkOptionsBase, interactionKey, callSeq, signal, diagnostics, meta,

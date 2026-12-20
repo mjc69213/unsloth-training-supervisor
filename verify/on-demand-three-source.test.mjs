@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createProductionEnforceHook } from "../adapters/production-enforce-core.mjs";
+import { createPiStreamFilter } from "../adapters/pi-stream-filter.mjs";
 import {
   BOM_WRITE_FULL_TEXT,
   BOM_WRITE_RULE_TEXT_HASH,
@@ -90,10 +91,43 @@ function piTranscriptContext(content, request = "hello") {
   };
 }
 
+function piEventStream(events) {
+  return (async function* generate() {
+    for (const event of events) yield structuredClone(event);
+  })();
+}
+
+function piToolEvents(toolCall) {
+  return [
+    { type: "start" },
+    { type: "toolcall_start", contentIndex: 0, partial: { content: [structuredClone(toolCall)] } },
+    { type: "toolcall_end", contentIndex: 0, toolCall: structuredClone(toolCall),
+      partial: { content: [structuredClone(toolCall)] } },
+    { type: "done", reason: "stop",
+      partial: {
+        role: "assistant",
+        content: [structuredClone(toolCall)],
+        api: "openai-completions",
+        provider: "fixture",
+        model: "fixture-model",
+        stopReason: "stop",
+        timestamp: 1,
+      } },
+  ];
+}
+
+async function consumePiStream(stream) {
+  const events = [];
+  for await (const event of stream) events.push(event);
+  const result = typeof stream.result === "function" ? await stream.result() : undefined;
+  return { events, result };
+}
+
 async function runRequest({
   host, context, env = {}, memoryCatalog = completeMemoryCatalog(), options = {},
   resolvedTtsrRules = NATIVE_TTSR_FIXTURE, gate = null, gatewayFactory = undefined,
-  makeStreamFilter = null, now = () => 1_000,
+  makeStreamFilter = null, upstreamFactory = null, verifyNativeWrite = null,
+  now = () => 1_000,
 }) {
   const root = mkdtempSync(join(tmpdir(), "odr-test-"));
   try {
@@ -138,11 +172,12 @@ async function runRequest({
       upstreamFactory: async (model, ctx, opts) => {
         capturedContext = ctx;
         capturedContexts.push(ctx);
+        if (typeof upstreamFactory === "function") return upstreamFactory(model, ctx, opts);
         return { model, context: ctx, options: opts };
       },
       resolvedTtsrRules,
       resolvedTtsrRulesStatus: "provided",
-      verifyNativeWrite: () => ({ ok: true, active: true, host, toolName: "write" }),
+      verifyNativeWrite: verifyNativeWrite ?? (() => ({ ok: true, active: true, host, toolName: "write" })),
     });
     return { result, capturedContext, capturedContexts, capturedCoordinator, hook, gate: activeGate, root };
   } finally {
@@ -413,6 +448,17 @@ test("timeout degradation blocks applicable tools but allows provably irrelevant
     request: "read notes",
   });
   assert.equal(allowed.action, "allow");
+  const exactAllowed = await capturedCoordinator.preflightToolCall({
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "C:/work/new.ps1", content: "\uFEFFWrite-Host ok" },
+    cwd: root,
+    request: "create script",
+  });
+  assert.equal(exactAllowed.action, "allow");
+  assert.equal(exactAllowed.deterministic_fallback, true);
+  assert.equal(exactAllowed.deterministic_only, true);
+  assert.equal(exactAllowed.breaker_state, "closed");
   const textAllowed = await capturedCoordinator.checkCheckpoint({
     scope: "text",
     text: "hello",
@@ -455,13 +501,12 @@ test("unknown rule applicability fails closed for tools after degradation", asyn
   assert.ok(!result.context.systemPrompt
     .includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
   await capturedCoordinator.checkCheckpoint({ scope: "text", text: "hello", request: "hello" });
-  const textBlocked = await capturedCoordinator.checkCheckpoint({
+  const textAllowed = await capturedCoordinator.checkCheckpoint({
     scope: "text",
     text: "hello",
     request: "hello",
   });
-  assert.equal(textBlocked.action, "stop");
-  assert.equal(textBlocked.reason, "removed_rule_protection_unavailable");
+  assert.equal(textAllowed.action, "allow");
   const blocked = await capturedCoordinator.preflightToolCall({
     scope: "tool",
     toolName: "write",
@@ -535,4 +580,126 @@ test("existing published memory with mismatching body is preserved and not dupli
   });
   assert.equal(result.context.systemPrompt, existing);
   assert.ok(!result.context.systemPrompt.includes(record.text));
+});
+
+test("Pi migrated BOM blocks model-clean unsafe write and retry restores original rule", async () => {
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- unrelated ordinary note retained.`;
+  const context = piTranscriptContext(content, "please summarize the release checklist");
+  const badCall = {
+    type: "toolCall", id: "call-bad", name: "write",
+    arguments: { path: "C:/work/odr-bad.ps1", content: "Write-Host bad" },
+  };
+  const goodCall = {
+    type: "toolCall", id: "call-good", name: "write",
+    arguments: { path: "C:/work/odr-good.ps1", content: "\uFEFFWrite-Host good" },
+  };
+  const records = [];
+  let upstreamCount = 0;
+  let gatewayCalls = 0;
+  const { result, capturedContexts } = await runRequest({
+    host: "pi",
+    context,
+    env: onDemandEnv(),
+    now: Date.now,
+    gate: {
+      validation: { ok: true },
+      handshakeConfirmed: () => true,
+      observeEvent(event, payload, meta) {
+        if (event === "semantic_stream") records.push({ ...meta, ...payload });
+      },
+      beforeRelease() { return { allow: true }; },
+    },
+    gatewayFactory: () => async () => {
+      gatewayCalls += 1;
+      return JSON.stringify({ matches: [] });
+    },
+    upstreamFactory: () => {
+      upstreamCount += 1;
+      return piEventStream(piToolEvents(upstreamCount === 1 ? badCall : goodCall));
+    },
+    makeStreamFilter: ({ upstreamFactory, coordinator, fallback }) =>
+      createPiStreamFilter({
+        upstreamFactory,
+        coordinator,
+        host: "pi",
+        maxRetries: 1,
+        ...(fallback ? { fallback } : {}),
+      }),
+  });
+  const consumed = await consumePiStream(result);
+  const firstViolation = records.find((record) =>
+    record.action === "retry" && record.reason === "deterministic_contract_violation");
+  assert.ok(firstViolation);
+  assert.ok(firstViolation.model_calls > 0);
+  assert.equal(upstreamCount, 2);
+  assert.equal(gatewayCalls, 2);
+  assert.equal(capturedContexts.length, 2);
+  const projectText = (ctx) =>
+    ctx.messages.find((message) => message.role === "system")?.sections?.project_context ??
+    ctx.systemPrompt ?? "";
+  assert.ok(!projectText(capturedContexts[0])
+    .includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
+  assert.ok(projectText(capturedContexts[1])
+    .includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
+  assert.equal(capturedContexts[1].messages.length, context.messages.length + 1);
+  assert.ok(capturedContexts[1].messages.at(-1)?.content.trim().length > 0);
+  const released = consumed.events
+    .filter((event) => event?.type === "toolcall_end")
+    .map((event) => event.toolCall?.id);
+  assert.deepEqual(released, ["call-good"]);
+  assert.ok(!JSON.stringify(consumed.events).includes("odr-bad.ps1"));
+  assert.ok(JSON.stringify(consumed.events).includes("odr-good.ps1"));
+});
+
+test("OMP migrated BOM exact fallback releases legal tool and finishes done", async () => {
+  const records = [];
+  const gate = {
+    validation: { ok: true },
+    handshakeConfirmed: () => true,
+    observeEvent(event, payload, meta) {
+      if (event === "semantic_stream") records.push({ ...meta, ...payload });
+    },
+    beforeRelease() { return { allow: true }; },
+  };
+  const gatewayFactory = () => async () => {
+    throw new Error("controlled timeout");
+  };
+  const content = `# Project AGENTS\n\n${BOM_LINE}\n\n- ordinary note retained.\n`;
+  const systemPrompt = `<repo-rules>\n<file path="${RULE_PATH}">\n${content}</file>\n</repo-rules>`;
+  const context = {
+    systemPrompt,
+    cwd: "C:/work",
+    messages: [{ role: "user", content: "hello" }],
+  };
+  const { result, capturedCoordinator, root } = await runRequest({
+    host: "omp",
+    context,
+    env: onDemandEnv(),
+    gate,
+    gatewayFactory,
+  });
+  assert.ok(!result.context.systemPrompt
+    .includes("PowerShell 5.1 写 .ps1 一律带 BOM 落盘；"));
+  const text = await capturedCoordinator.checkCheckpoint({
+    scope: "text",
+    text: "hello",
+    request: "hello",
+  });
+  assert.equal(text.action, "allow");
+  const exact = await capturedCoordinator.preflightToolCall({
+    scope: "tool",
+    toolName: "write",
+    toolArgs: { path: "C:/work/new.ps1", content: "\uFEFFWrite-Host ok" },
+    cwd: root,
+    request: "hello",
+  });
+  assert.equal(exact.action, "allow");
+  assert.equal(exact.deterministic_fallback, true);
+  assert.equal(exact.deterministic_only, true);
+  assert.equal(exact.breaker_state, "closed");
+  assert.equal(exact.deterministic_covered_count, 1);
+  await capturedCoordinator.finishInteraction("req-1", "done");
+  const finished = records.find((record) =>
+    record.status === "finished" && record.stage === "finish");
+  assert.equal(finished?.reason, "done");
 });

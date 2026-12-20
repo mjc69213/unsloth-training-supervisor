@@ -1257,6 +1257,7 @@ function evaluateDeterministicConditions(entry, {
 function evaluateDeterministicEntries({
   contracts = [], semanticEntries = [], unboundEntries = [], activeScope, options,
   observations, prefixTail = "", text = "", contractFacts = null,
+  preferredContractRuleIds = null,
 }) {
   const facts = contractFacts ?? contractFactsFor({
     options, observations, activeScope, prefixTail, text,
@@ -1326,6 +1327,8 @@ function evaluateDeterministicEntries({
       continue;
     }
     covered += 1;
+    if (Array.isArray(preferredContractRuleIds) &&
+        !preferredContractRuleIds.includes(entry.rule_id)) continue;
     return {
       violation: {
         entry,
@@ -2001,9 +2004,16 @@ export async function check(options = {}) {
   const contractFacts = contractFactsFor({
     options, observations, activeScope, prefixTail, text,
   });
+  const trustedContractCleanGate = options.trustedContractCleanGate === true;
+  const trustedContractRuleIds = Array.isArray(options.trustedContractRuleIds)
+    ? options.trustedContractRuleIds.filter((id) => typeof id === "string" && id)
+    : [];
+  const trustedContractGateActive =
+    trustedContractCleanGate && trustedContractRuleIds.length > 0;
   const deterministic = evaluateDeterministicEntries({
     contracts, semanticEntries, unboundEntries: unboundMandatoryEntries,
     activeScope, options, observations, prefixTail, text, contractFacts,
+    preferredContractRuleIds: trustedContractGateActive ? trustedContractRuleIds : null,
   });
   const evaluatedContracts = deterministic.evaluated ?? new Map();
   const deterministicExtra = {
@@ -2035,9 +2045,17 @@ export async function check(options = {}) {
       pages: [], pagesChecked: 0,
     });
   }
-  if (deterministic.violation && (deterministicOnly === true || host === "dsh")) {
-    const hit = deterministic.violation;
+  const deterministicViolationOutcome = (hit, isDeterministicOnly, completedResult = null) => {
     const ttsrCondition = hit.deterministicSource === "ttsr_condition";
+    const completedModelCalls = Number.isFinite(completedResult?.model_calls)
+      ? Math.max(0, Math.floor(completedResult.model_calls))
+      : (Number.isFinite(completedResult?.modelCalls)
+        ? Math.max(0, Math.floor(completedResult.modelCalls)) : 0);
+    const completedPages = Array.isArray(completedResult?.pages) ? completedResult.pages : [];
+    const completedPagesChecked = Number.isFinite(completedResult?.pages_checked)
+      ? Math.max(0, Math.floor(completedResult.pages_checked))
+      : (Number.isFinite(completedResult?.pagesChecked)
+        ? Math.max(0, Math.floor(completedResult.pagesChecked)) : completedPages.length);
     const rawRepeatGap = readField(hit.entry, ["repeatGap", "repeat_gap"]);
     const repeatGap = Number.isFinite(Number(rawRepeatGap)) && Number(rawRepeatGap) >= 1
       ? Math.floor(Number(rawRepeatGap)) : 10;
@@ -2047,7 +2065,8 @@ export async function check(options = {}) {
         ? "deterministic_ttsr_condition_violation"
         : "deterministic_contract_violation",
       scope: activeScope, snapshotOrigin: resolvedOrigin, index, counts,
-      pages: [], pagesChecked: 0,
+      pages: isDeterministicOnly === true ? [] : completedPages,
+      pagesChecked: isDeterministicOnly === true ? 0 : completedPagesChecked,
       violation: {
         ruleId: hit.entry.rule_id,
         ruleText: hit.entry.text,
@@ -2061,16 +2080,31 @@ export async function check(options = {}) {
         repeatGap: ttsrCondition ? repeatGap : null,
       },
       reminder: buildReminder(hit.entry),
-      modelCalls: 0, latencyMs: latency(),
+      modelCalls: isDeterministicOnly === true ? 0 : completedModelCalls,
+      latencyMs: isDeterministicOnly === true
+        ? latency()
+        : (Number.isFinite(completedResult?.latency_ms)
+          ? completedResult.latency_ms
+          : (Number.isFinite(completedResult?.latencyMs) ? completedResult.latencyMs : latency())),
       extra: {
         ...deterministicExtra,
-        deterministic_precheck: deterministicOnly === true,
+        deterministic_precheck: isDeterministicOnly === true,
         confirmed_candidate_id: hit.candidateId,
-        rule_contract_hash: deterministicOnly ? null : ruleContractHash,
+        rule_contract_hash: isDeterministicOnly ? null : ruleContractHash,
         semantic_adjudicated: false,
         deterministic_source: hit.deterministicSource,
       },
     });
+  };
+  const applyTrustedContractCleanGate = (result) => {
+    if (!trustedContractGateActive || result?.status !== "clean") return result;
+    const hit = deterministic.violation;
+    if (!hit || hit.deterministicSource !== "contract" ||
+        !trustedContractRuleIds.includes(hit.entry.rule_id)) return result;
+    return deterministicViolationOutcome(hit, false, result);
+  };
+  if (deterministic.violation && (deterministicOnly === true || host === "dsh")) {
+    return deterministicViolationOutcome(deterministic.violation, deterministicOnly === true);
   }
   if (deterministicOnly) {
     return outcome({
@@ -2081,11 +2115,11 @@ export async function check(options = {}) {
     });
   }
   if (!text) {
-    return outcome({
+    return applyTrustedContractCleanGate(outcome({
       status: "clean", reason: "empty_fragment", scope: activeScope,
       snapshotOrigin: resolvedOrigin, index, counts, modelCalls: 0,
       latencyMs: latency(), pages: [], pagesChecked: 0,
-    });
+    }));
   }
   const requestBounded = boundRequest(options.request,
     Number.isFinite(options.maxRequestChars)
@@ -2656,12 +2690,12 @@ export async function check(options = {}) {
         },
       });
     }
-    return outcome({
+    return applyTrustedContractCleanGate(outcome({
       status: "clean", reason: "no_match_full_coverage", scope: activeScope,
       snapshotOrigin: resolvedOrigin, index, counts, modelCalls,
       latencyMs: latency(), pages, pagesChecked,
       extra: recallExtra(),
-    });
+    }));
   }
   return outcome({
     status: "incomplete", reason: "page_limit_exceeded", scope: activeScope,

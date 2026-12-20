@@ -811,6 +811,7 @@ export function createOnDemandThreeSourceInjection({
           .filter(([id, version]) => versionById.get(id) === version || enrolledConfig.some((item) => item.dedupId === id || item.dedup_id === id))
           .map(([id]) => id);
         let bomSpan = null;
+        let bomDedupId = null;
         const configBom = enrolledConfig.find((item) => item.version === BOM_WRITE_RULE_VERSION);
         if (configBom) {
           const resolved = resolveBomSpanPreservation({ host, sources });
@@ -818,6 +819,7 @@ export function createOnDemandThreeSourceInjection({
             return null;
           }
           bomSpan = resolved.preservation;
+          bomDedupId = resolved.dedupId;
         }
         const common = {
           sources,
@@ -857,14 +859,17 @@ export function createOnDemandThreeSourceInjection({
               normalizePath(item?.path) === normalizePath(entry.source_path)) ?? null;
             return {
               dedupId: entry.dedup_id,
+              ruleId: snapshotEntry?.rule_id ?? null,
               scope: normalizeScope(entry.scope),
-              applicability: classifyRuleApplicability({
-                ...entry,
-                source: entry.source_kind,
-                metadata: snapshotEntry?.metadata ?? contractSource?.metadata ?? entry.metadata,
-                rule_applicability: contractSource?.rule_applicability ??
-                  contractSource?.applicability ?? entry.rule_applicability,
-              }),
+              applicability: bomDedupId !== null && entry.dedup_id === bomDedupId
+                ? "tool_only"
+                : classifyRuleApplicability({
+                    ...entry,
+                    source: entry.source_kind,
+                    metadata: snapshotEntry?.metadata ?? contractSource?.metadata ?? entry.metadata,
+                    rule_applicability: contractSource?.rule_applicability ??
+                      contractSource?.applicability ?? entry.rule_applicability,
+                  }),
               fields: applicabilityFields(entry, snapshotEntry, null, contractSource),
             };
           });
@@ -960,33 +965,39 @@ export function createOnDemandThreeSourceInjection({
       return true;
     }
 
+    function ruleRequiresProtection(rule, activeScope, facts) {
+      const scope = String(activeScope ?? "text").toLowerCase();
+      if (!rule.scope.includes(scope)) return false;
+      if (scope === "tool") {
+        if (rule.applicability === "text_only") return false;
+        if (rule.applicability === "unknown" || rule.applicability === "tool_only" ||
+            rule.applicability === "both") {
+          return ruleConstrainsTool(rule, facts);
+        }
+        return false;
+      }
+      return rule.applicability !== "tool_only";
+    }
+
     function requiresProtection(activeScope, facts) {
       if (!active || !Array.isArray(active.migratedRules) || active.migratedRules.length === 0) {
         return false;
       }
-      const scope = String(activeScope ?? "text").toLowerCase();
-      for (const rule of active.migratedRules) {
-        if (!rule.scope.includes(scope)) continue;
-        if (scope === "tool") {
-          if (rule.applicability === "text_only") continue;
-          if (rule.applicability === "unknown" || rule.applicability === "tool_only" ||
-              rule.applicability === "both") {
-            if (ruleConstrainsTool(rule, facts)) return true;
-          }
-          continue;
-        }
-        if (rule.applicability === "tool_only") continue;
-        return true;
-      }
-      return false;
+      return active.migratedRules.some((rule) => ruleRequiresProtection(rule, activeScope, facts));
     }
 
     function protectionBlock(scope, input) {
-      const deterministicValidated = input?.decision?.action === "allow" &&
+      const breakerState = String(input?.decision?.breaker_state ?? "").toLowerCase();
+      const deterministicCovered = Number.isFinite(input?.decision?.deterministic_covered_count)
+        ? Math.max(0, Math.floor(input.decision.deterministic_covered_count)) : 0;
+      const deterministicValidated = String(scope ?? "").toLowerCase() === "tool" &&
+        input?.decision?.action === "allow" &&
         String(input.decision.status ?? "").toLowerCase() === "clean" &&
         input.decision.deterministic_fallback === true &&
         input.decision.deterministic_only === true &&
-        input.decision.incomplete !== true && !input.decision.breaker_state;
+        deterministicCovered > 0 &&
+        input.decision.incomplete !== true &&
+        (!breakerState || breakerState === "closed");
       if (deterministicValidated) return null;
       const facts = actionFactsFor(input?.input ?? input ?? {}, null,
         input?.requestText ?? input?.request ?? "");
@@ -1005,10 +1016,23 @@ export function createOnDemandThreeSourceInjection({
       };
     }
 
+    function trustedContractGateFor(input, activeScope) {
+      if (!active || String(activeScope ?? "").toLowerCase() !== "tool") return null;
+      const facts = actionFactsFor(input ?? {}, null, input?.requestText ?? input?.request ?? "");
+      const ruleIds = [...new Set(active.migratedRules
+        .filter((rule) => ruleRequiresProtection(rule, "tool", facts))
+        .map((rule) => rule.ruleId)
+        .filter((ruleId) => typeof ruleId === "string" && ruleId))];
+      return ruleIds.length > 0
+        ? { trustedContractCleanGate: true, trustedContractRuleIds: ruleIds }
+        : null;
+    }
+
     function wrapCoordinator(coordinator) {
       const wrapped = Object.create(coordinator);
       wrapped.checkCheckpoint = async (input) => {
-        const decision = await coordinator.checkCheckpoint(input);
+        const gate = trustedContractGateFor(input, input?.scope ?? "text");
+        const decision = await coordinator.checkCheckpoint(gate ? { ...input, ...gate } : input);
         observeDecision(decision);
         if (protectionUnavailable() && decision?.action === "allow") {
           const scope = String(input?.scope ?? "text").toLowerCase();
@@ -1023,7 +1047,8 @@ export function createOnDemandThreeSourceInjection({
       };
       if (typeof coordinator.preflightToolCall === "function") {
         wrapped.preflightToolCall = async (input) => {
-          const decision = await coordinator.preflightToolCall(input);
+          const gate = trustedContractGateFor(input, "tool");
+          const decision = await coordinator.preflightToolCall(gate ? { ...input, ...gate } : input);
           observeDecision(decision);
           if (protectionUnavailable() && decision?.action === "allow") {
             const blocked = protectionBlock("tool", {
