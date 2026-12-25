@@ -73,16 +73,26 @@ function boundedReminder(reminder) {
   return flat ? flat.slice(0, 400) : null;
 }
 
-function semanticDenialReason(ruleIds, reminder = null) {
+function semanticDenialReason(ruleIds, reminder = null, label = "semantic_violation_detected") {
   const cited = ruleIds.slice(0, 4).join(", ");
-  const base = `Blocked by supervisor rule enforcement: semantic_violation_detected (rule: ${cited}). This tool call was not executed; revise it to comply with the cited rule before retrying.`;
+  const base = `Blocked by supervisor rule enforcement: ${label} (rule: ${cited}). This tool call was not executed; revise it to comply with the cited rule before retrying.`;
   const guidance = boundedReminder(reminder);
   return guidance ? `${base} Required correction: ${guidance}` : base;
 }
 
+const DSH_CORRECTABLE_TOOL_SOURCES = new Set([
+  "semantic_tool_violation",
+  "deterministic_ttsr_violation",
+]);
+
+function semanticCorrectionSourceOf(decision) {
+  const source = decision?.correction_source;
+  return DSH_CORRECTABLE_TOOL_SOURCES.has(source) ? source : null;
+}
+
 function semanticCorrectionDecision(decision) {
   return decision?.action === "retry" &&
-    decision?.correction_source === "semantic_tool_violation" &&
+    semanticCorrectionSourceOf(decision) !== null &&
     semanticRuleIds(decision).length > 0;
 }
 
@@ -297,6 +307,11 @@ export function createDshProductionEnforceHook({
     if (!sessionId || !reviewTurnId || !callId || !toolName || !argsHash || ruleIds.length === 0) {
       return false;
     }
+    const correctionSource = DSH_CORRECTABLE_TOOL_SOURCES.has(record.correctionSource)
+      ? record.correctionSource : "semantic_tool_violation";
+    const denialReason = nonEmptyString(record.denialReason) ??
+      (correctionSource === "deterministic_ttsr_violation"
+        ? "deterministic_ttsr_condition_violation" : "semantic_violation_detected");
     const pendingKey = `${sessionId}|${reviewTurnId}|${callId}`;
     if (semanticCorrectionCalls.has(pendingKey)) return false;
     semanticCorrectionCalls.set(pendingKey, now());
@@ -307,6 +322,8 @@ export function createDshProductionEnforceHook({
       toolName,
       argsHash,
       ruleIds,
+      correctionSource,
+      denialReason,
       confirmedCandidateId: typeof record.confirmedCandidateId === "string" &&
         record.confirmedCandidateId.trim()
         ? record.confirmedCandidateId.trim() : null,
@@ -482,8 +499,10 @@ export function createDshProductionEnforceHook({
       }
       pendingSemanticDenials.delete(pendingKey);
       const ruleIds = [...pending.ruleIds];
-      logDenial("semantic_violation_detected", {
-        correction_source: "semantic_tool_violation",
+      const correctionSource = pending.correctionSource ?? "semantic_tool_violation";
+      const denialReason = pending.denialReason ?? "semantic_violation_detected";
+      logDenial(denialReason, {
+        correction_source: correctionSource,
         deferred_from_stream: true,
         rule_ids: ruleIds,
         ...(pending.confirmedCandidateId
@@ -493,18 +512,18 @@ export function createDshProductionEnforceHook({
       });
       return {
         action: "stop",
-        reason: "semantic_violation_detected",
+        reason: denialReason,
         coordinatorDecision: {
           action: "stop",
-          reason: "semantic_violation_detected",
+          reason: denialReason,
           ruleIds,
-          correction_source: "semantic_tool_violation",
+          correction_source: correctionSource,
           ...(pending.confirmedCandidateId
             ? { confirmed_candidate_id: pending.confirmedCandidateId } : {}),
         },
         decision: {
           kind: "deny",
-          reason: semanticDenialReason(ruleIds, pending.reminder),
+          reason: semanticDenialReason(ruleIds, pending.reminder, denialReason),
         },
       };
     }
@@ -572,22 +591,25 @@ export function createDshProductionEnforceHook({
     }
     if (semanticCorrectionDecision(decision)) {
       const ruleIds = semanticRuleIds(decision);
+      const correctionSource = semanticCorrectionSourceOf(decision);
+      const denialReason = typeof decision.reason === "string" && decision.reason.trim()
+        ? decision.reason.trim() : "semantic_violation_detected";
       const confirmedCandidateId = typeof decision.confirmed_candidate_id === "string" &&
         decision.confirmed_candidate_id.trim()
         ? decision.confirmed_candidate_id.trim() : null;
-      logDenial("semantic_violation_detected", {
-        correction_source: "semantic_tool_violation",
+      logDenial(denialReason, {
+        correction_source: correctionSource,
         rule_ids: ruleIds,
         ...(confirmedCandidateId
           ? { confirmed_candidate_id: confirmedCandidateId } : {}),
       });
       return {
         action: "stop",
-        reason: "semantic_violation_detected",
+        reason: denialReason,
         coordinatorDecision: decision,
         decision: {
           kind: "deny",
-          reason: semanticDenialReason(ruleIds, decision.reminder),
+          reason: semanticDenialReason(ruleIds, decision.reminder, denialReason),
         },
       };
     }

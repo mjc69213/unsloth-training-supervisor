@@ -143,6 +143,49 @@ test("DSH plugin pre-execute fails closed when no interaction coordinator exists
   }
 });
 
+test("DSH stream filter defers a deterministic TTSR tool violation to a corrective pre-execute denial", async () => {
+  const records = [];
+  const logs = [];
+  const args = JSON.stringify({ command: "Remove-Item C:/tmp/x -Force" });
+  const coordinator = makeCoordinator({
+    preflight: async () => ({
+      action: "retry",
+      status: "violation",
+      reason: "deterministic_ttsr_condition_violation(ttsr.delete-via-recycle-bin)",
+      correction_source: "deterministic_ttsr_violation",
+      ruleIds: ["ttsr.delete-via-recycle-bin"],
+      confirmed_candidate_id: "ttsr.delete-via-recycle-bin#2",
+      reminder: "Use the recycle bin API instead of deleting directly.",
+      deterministic_fallback: true,
+      deterministic_precheck: true,
+    }),
+  });
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => toolCallStream("call-del", "pwsh", args),
+    coordinator,
+    log: (event, payload) => logs.push({ event, payload }),
+    onSemanticToolViolation: (record) => { records.push(record); return true; },
+  });
+  const out = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-del",
+    messages: [{ role: "user", content: "clean the temp file" }],
+  }, {}));
+  assert.equal(out.some((chunk) =>
+    chunk.type === "block-end" && chunk.block?.type === "tool-call"), true);
+  assert.equal(out.at(-1)?.reason?.kind, "stop");
+  assert.equal(records.length, 1);
+  assert.equal(records[0].correctionSource, "deterministic_ttsr_violation");
+  assert.equal(records[0].denialReason,
+    "deterministic_ttsr_condition_violation(ttsr.delete-via-recycle-bin)");
+  assert.equal(records[0].reminder, "Use the recycle bin API instead of deleting directly.");
+  assert.deepEqual(records[0].ruleIds, ["ttsr.delete-via-recycle-bin"]);
+  const deferred = logs.find((entry) => entry.payload?.deferred_to_pre_execute === true);
+  assert.ok(deferred);
+  assert.equal(deferred.payload.correction_source, "deterministic_ttsr_violation");
+  assert.equal(deferred.payload.action, "retry");
+  assert.equal(deferred.payload.deterministic_fallback, true);
+});
+
 test("DSH plugin applies the single enforced workspace to tool-less auxiliary streams", async () => {
   const dir = mkdtempSync(join(tmpdir(), "dsh-plugin-aux-"));
   try {

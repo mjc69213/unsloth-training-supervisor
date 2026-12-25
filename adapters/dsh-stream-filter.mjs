@@ -117,7 +117,6 @@ function blockedFinish(reason) {
     },
   };
 }
-
 export function dshDecisionBlocker(decision) {
   if (!decision || typeof decision !== "object") return "coordinator_no_decision";
   const action = decision.action;
@@ -352,9 +351,13 @@ export function createDshStreamFilter({
           return false;
         }
         if (!result) return true;
+        const correctionSource = result.decision?.correction_source;
+        const correctableToolViolation =
+          result.decision?.action === "retry" &&
+          (correctionSource === "semantic_tool_violation" ||
+           correctionSource === "deterministic_ttsr_violation");
         if (phase === "toolcall_end" && scope === "tool" &&
-            result.decision?.action === "retry" &&
-            result.decision?.correction_source === "semantic_tool_violation" &&
+            correctableToolViolation &&
             sessionId &&
             typeof onSemanticToolViolation === "function" &&
             block?.type === "tool-call" &&
@@ -376,6 +379,9 @@ export function createDshStreamFilter({
               ? result.decision.confirmed_candidate_id : null,
             reminder: typeof result.decision.reminder === "string"
               ? result.decision.reminder : null,
+            correctionSource,
+            denialReason: typeof result.decision.reason === "string" && result.decision.reason.trim()
+              ? result.decision.reason.trim() : null,
           };
           let deferred = false;
           try {
@@ -390,12 +396,12 @@ export function createDshStreamFilter({
               reason: result.decision.reason ?? "semantic_violation_detected",
               phase,
               scope,
-              correction_source: "semantic_tool_violation",
+              correction_source: correctionSource,
               deferred_to_pre_execute: true,
               rule_ids: record.ruleIds,
               ...(record.confirmedCandidateId
                 ? { confirmed_candidate_id: record.confirmedCandidateId } : {}),
-              deterministic_fallback: false,
+              deterministic_fallback: result.decision?.deterministic_fallback === true,
             });
             return true;
           }

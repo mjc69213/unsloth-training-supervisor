@@ -475,6 +475,39 @@ export function createSemanticStreamCoordinator(options = {}) {
       const repeatMode = ["once", "after-gap", "always"].includes(rawMode) ? rawMode : "once";
       const rawGap = Number(violation.repeatGap);
       const repeatGap = Number.isFinite(rawGap) && rawGap >= 1 ? Math.floor(rawGap) : 10;
+      // DSH tool-scope deterministic TTSR violations are correctable: hand the
+      // pending tool call to tools/pre-execute as a denial receipt carrying the
+      // trusted reminder, so the host returns an isError tool result and the
+      // model can revise. Only text/thinking deterministic violations keep the
+      // terminal stop path. Tool-scope denials deliberately do not go through
+      // the once/after-gap repeat-suppression map: a violating tool call must be
+      // denied every time, never allowed on a second attempt.
+      const deterministicScope = scope ?? baseLog?.scope ?? outcome.scope;
+      if (deterministicScope === "tool") {
+        const confirmedToolCandidateId = confirmedCandidateIdOf(outcome);
+        safeLog(log, "semantic_stream", {
+          ...baseLog,
+          ...(confirmedToolCandidateId ? { confirmed_candidate_id: confirmedToolCandidateId } : {}),
+          action: "retry",
+          status: "violation",
+          reason: `deterministic_ttsr_condition_violation(${ruleIds.join(",")})`,
+          correction_source: "deterministic_ttsr_violation",
+          repeat_mode: repeatMode,
+          repeat_gap: repeatGap,
+          rule_ids: ruleIds,
+        }, meta);
+        return {
+          action: "retry",
+          reason: `deterministic_ttsr_condition_violation(${ruleIds.join(",")})`,
+          reminder: typeof outcome.reminder === "string" ? outcome.reminder : "",
+          ruleIds,
+          correction_source: "deterministic_ttsr_violation",
+          deterministic_fallback: true,
+          deterministic_precheck: baseLog?.deterministic_precheck === true,
+          ...(confirmedToolCandidateId ? { confirmed_candidate_id: confirmedToolCandidateId } : {}),
+          fragment_sha256: fragmentSha256(text),
+        };
+      }
       const reviewRaw = typeof meta?.review_turn_id === "string" && meta.review_turn_id
         ? meta.review_turn_id : null;
       const reviewKey = reviewRaw
@@ -1268,6 +1301,10 @@ export function createSemanticStreamCoordinator(options = {}) {
         const telemetry = outcomeTelemetry(deterministicPreflight);
         return handleViolationOutcome(deterministicPreflight, {
           state, cacheKey, text, meta, cacheable: false,
+          toolCallId,
+          scope: deterministicPreflight.scope ?? scope,
+          phase,
+          preflight: true,
           baseLog: {
             ...diagnostics,
             ...telemetry,
@@ -1533,6 +1570,10 @@ export function createSemanticStreamCoordinator(options = {}) {
       if (hostName === "dsh" && violation.ttsrRule === true) {
         return handleViolationOutcome(outcome, {
           state, cacheKey, text, baseLog, meta, cacheable: false,
+          toolCallId,
+          scope: outcome.scope ?? diagnostics.scope,
+          phase,
+          preflight,
         });
       }
       return handleViolationOutcome(outcome, {

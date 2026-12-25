@@ -1325,3 +1325,54 @@ test("degrade prose policy marks timeout fallback unverified without caching it 
   assert.equal(second.action, "allow");
   assert.equal(deterministicCalls, 2);
 });
+
+test("DSH deterministic TTSR tool violations are correctable retries, never terminal stop or repeat-suppressed allow", async () => {
+  const logs = [];
+  const deterministicViolation = {
+    status: "violation",
+    reason: "deterministic_ttsr_condition_violation",
+    scope: "tool",
+    violation: {
+      ruleId: "ttsr.delete-via-recycle-bin",
+      ttsrRule: true,
+      repeatMode: "once",
+    },
+    reminder: "Use the recycle bin API instead of deleting directly.",
+  };
+  const matcher = async () => {
+    throw new Error("semantic matcher must not be called for deterministic TTSR");
+  };
+  matcher.checkDeterministic = async () => deterministicViolation;
+  const coordinator = makeCoordinator(matcher, {
+    host: "dsh",
+    sessionId: "dsh-sess",
+    log: (type, payload) => logs.push({ type, payload }),
+  });
+  await coordinator.prepareSnapshot({ ...emptySnapshot, host: "dsh" });
+  const checkpoint = (id) => ({
+    host: "dsh",
+    phase: "toolcall_end",
+    scope: "tool",
+    toolCallId: id,
+    toolName: "pwsh",
+    toolArgs: { command: "Remove-Item C:/tmp/x -Force" },
+    text: "Remove-Item C:/tmp/x -Force",
+    approvedText: "",
+    context: { cwd: "C:/work", promptId: "p-del", interactionId: "i-del" },
+  });
+  const first = await coordinator.preflightToolCall(checkpoint("call-del-1"));
+  assert.equal(first.action, "retry");
+  assert.equal(first.correction_source, "deterministic_ttsr_violation");
+  assert.deepEqual(first.ruleIds, ["ttsr.delete-via-recycle-bin"]);
+  assert.match(first.reason, /deterministic_ttsr_condition_violation/);
+  assert.equal(first.reminder, "Use the recycle bin API instead of deleting directly.");
+  // A second violating tool call in the same turn must still be denied.
+  const second = await coordinator.preflightToolCall(checkpoint("call-del-2"));
+  assert.equal(second.action, "retry");
+  assert.equal(second.correction_source, "deterministic_ttsr_violation");
+  assert.equal(logs.some(({ payload }) =>
+    payload.action === "allow" && payload.reason === "dsh_repeat_suppressed"), false);
+  assert.ok(logs.some(({ payload }) =>
+    payload.action === "retry" &&
+    payload.correction_source === "deterministic_ttsr_violation"));
+});
