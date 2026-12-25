@@ -5,6 +5,54 @@ import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
 
 const HOST = "dsh";
 export const DSH_STREAM_CONTRACT_VERSION = "1.0";
+// P0 false-positive suppression. Pure inspection tools read, search or report
+// state; they never mutate files, processes or remote systems and spend no
+// quota. Every deterministic contract (delete/recycle-bin, destructive SQL,
+// big download, script BOM, node --check) binds mutating tools only, so
+// exempting this allow-list from semantic adjudication removes false positives
+// without weakening a single real guardrail.
+// Deliberately EXCLUDED because they can execute arbitrary code or mutate
+// state: pwsh, write, edit, apply_patch, ctx_execute, call_tool, run_code,
+// job_kill, schedule_create/edit, plugin_manager, generate_image, edit_image.
+const DSH_READ_ONLY_TOOLS = new Set([
+  "read",
+  "grep",
+  "glob",
+  "read_image",
+  "modlens_read_image",
+  "canvas_state",
+  "view_canvas",
+  "list_agents",
+  "list_subagent_models",
+  "job_list",
+  "job_output",
+  "get_goal",
+  "get_image_generation_task",
+  "agent_teams_status",
+  "schedule_list",
+  "schedule_view",
+  "cordis_inspect",
+  "list_mcp_resources",
+  "list_mcp_resource_templates",
+  "read_mcp_resource",
+  "cache_search",
+  "weather",
+  "web_search",
+  "advanced_search",
+  "multi_search",
+  "platform_search",
+  "video_search",
+  "domain_search",
+  "x_search",
+  "scholar_citations",
+  "free_search_test",
+  "mcp__magpie__find_tools",
+  "mcp__magpie__magpie-memory__memory_search",
+  "mcp__context-mode__ctx_search",
+  "mcp__context-mode__ctx_stats",
+  "mcp__context-mode__ctx_resume",
+  "mcp__context-mode__ctx_doctor",
+]);
 const DEGRADED_STATUSES = new Set([
   "failed",
   "invalid",
@@ -114,6 +162,10 @@ export function dshToolArgsFingerprint(toolName, rawArgs) {
   return stableHash(canonicalJson(normalized));
 }
 
+export function isDshReadOnlyTool(toolName) {
+  return DSH_READ_ONLY_TOOLS.has(String(toolName ?? "").trim().toLowerCase());
+}
+
 function nonEmptyString(...values) {
   for (const value of values) {
     if (typeof value === "string" && value.trim()) return value.trim();
@@ -139,6 +191,7 @@ export function createDshStreamFilter({
   gate = null,
   log = null,
   onSemanticToolViolation = null,
+  onStreamViolation = null,
 } = {}) {
   if (typeof upstreamFactory !== "function") {
     throw new Error("DSH stream filter requires upstreamFactory");
@@ -174,7 +227,10 @@ export function createDshStreamFilter({
           scope: payload.scope ?? "text",
           request_hash: requestHash,
           ...(snapshot?.catalog_hash ? { catalog_hash: snapshot.catalog_hash } : {}),
-        }, { review_turn_id: reviewTurnId });
+        }, {
+          review_turn_id: reviewTurnId,
+          ...(sessionId ? { session_id: stableHash(sessionId) } : {}),
+        });
       } catch {
         // Logging must not affect stream enforcement.
       }
@@ -230,6 +286,16 @@ export function createDshStreamFilter({
           context: contextForCoordinator,
           signal,
         };
+        if (scope === "tool" && isDshReadOnlyTool(block?.name)) {
+          checked.set(key, signature);
+          return {
+            decision: {
+              action: "allow",
+              status: "clean",
+              reason: "read_only_tool",
+            },
+          };
+        }
         let decision;
         if (scope === "tool") {
           const toolCall = {
@@ -308,6 +374,8 @@ export function createDshStreamFilter({
               : [],
             confirmedCandidateId: typeof result.decision.confirmed_candidate_id === "string"
               ? result.decision.confirmed_candidate_id : null,
+            reminder: typeof result.decision.reminder === "string"
+              ? result.decision.reminder : null,
           };
           let deferred = false;
           try {
@@ -343,7 +411,32 @@ export function createDshStreamFilter({
             phase,
             scope,
             deterministic_fallback: result.decision?.deterministic_fallback === true,
+            ...(scope === "tool" && block?.name ? { tool_name: String(block.name) } : {}),
           });
+          // P2: a text/thinking violation that the coordinator wanted to
+          // correct (action=retry) must not silently kill the turn. Surface it
+          // to the plugin so agent/request-error can own a bounded recovery
+          // and agent/pre-step can inject the trusted correction reminder.
+          if (result.decision?.action === "retry" &&
+              (scope === "text" || scope === "thinking") &&
+              typeof onStreamViolation === "function") {
+            try {
+              onStreamViolation({
+                sessionId,
+                reviewTurnId,
+                scope,
+                reason: result.decision.reason ?? blocker,
+                ruleIds: Array.isArray(result.decision.ruleIds)
+                  ? result.decision.ruleIds
+                    .filter((id) => typeof id === "string" && id.trim())
+                    .map((id) => id.trim())
+                    .slice(0, 8)
+                  : [],
+                reminder: typeof result.decision.reminder === "string"
+                  ? result.decision.reminder : null,
+              });
+            } catch { /* observer must never affect enforcement */ }
+          }
           blockedReason = blocker;
           return false;
         }
@@ -354,6 +447,7 @@ export function createDshStreamFilter({
           phase,
           scope,
           deterministic_fallback: result.decision?.deterministic_fallback === true,
+          ...(scope === "tool" && block?.name ? { tool_name: String(block.name) } : {}),
         });
         return true;
       };

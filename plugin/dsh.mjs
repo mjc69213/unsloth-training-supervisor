@@ -2,12 +2,19 @@
 import {
   createDshProductionEnforceHook,
   DSH_ENFORCE_PROJECTS_ENV,
+  DSH_ENFORCE_LOG_ENV,
 } from "../adapters/dsh-production-enforce.mjs";
 import { loadDshHostTtsrRules } from "../src/ttsr-rules-source.mjs";
 import { isAbsolute, resolve } from "node:path";
+import { appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 
 export const name = "supervisor-dsh";
 export const inject = ["agents", "llm", "tools"];
+// P2: at most one injected correction retry per session. Beyond this the
+// failure stays terminal (fail-closed), so a model that keeps violating cannot
+// loop forever.
+const MAX_STREAM_CORRECTIONS = 1;
 
 function serviceOf(ctx, key) {
   try {
@@ -84,7 +91,32 @@ export function createDshPlugin(ctx, options = {}) {
   const hooks = new Map();
   const disposers = [];
   const lastRequestBySession = new Map();
+  const streamCorrections = new Map();
   let disposed = false;
+
+  // P3: the workspace-unavailable fail-closed branches used to block silently
+  // with no receipt, making them impossible to diagnose. Emit a minimal record
+  // to the enforce log so a silent turn death is attributable.
+  function logSilentBlock(sessionId, reason, surface) {
+    const logPath = env?.[DSH_ENFORCE_LOG_ENV];
+    if (typeof logPath !== "string" || !logPath.trim()) return;
+    try {
+      const record = {
+        ts: new Date().toISOString(),
+        host: "dsh",
+        event: "semantic_stream",
+        action: "stop",
+        status: "blocked",
+        reason,
+        scope: surface,
+        stage: "workspace_resolution",
+        ...(sessionId
+          ? { session_id: createHash("sha256").update(String(sessionId)).digest("hex") }
+          : {}),
+      };
+      appendFileSync(logPath, `${JSON.stringify(record)}\n`, "utf8");
+    } catch { /* observability must never affect enforcement */ }
+  }
 
   function getHook(cwd) {
     const key = cacheKey(cwd);
@@ -96,6 +128,19 @@ export function createDshPlugin(ctx, options = {}) {
         ctx,
         cwd,
         env,
+        onStreamViolation: (record) => {
+          const sid = record?.sessionId;
+          if (!sid) return;
+          const prev = streamCorrections.get(sid);
+          streamCorrections.set(sid, {
+            reason: record.reason ?? "blocked",
+            ruleIds: Array.isArray(record.ruleIds) ? record.ruleIds : [],
+            reminder: record.reminder ?? null,
+            count: prev?.count ?? 0,
+            pendingInject: false,
+            ts: Date.now(),
+          });
+        },
       });
       hooks.set(key, hook);
     }
@@ -144,6 +189,7 @@ export function createDshPlugin(ctx, options = {}) {
       if (!schedulesTools) cwd = singleConfiguredWorkspace();
       if (!cwd) {
         if (configuredButNoWorkspace()) {
+          logSilentBlock(sessionId, "workspace_unavailable", "text");
           return blockedStream(
             "SUPERVISOR_WORKSPACE_UNAVAILABLE",
             "Blocked by supervisor rule enforcement: workspace_unavailable",
@@ -173,6 +219,7 @@ export function createDshPlugin(ctx, options = {}) {
     const cwd = firstCwd(resolveExecCwd(exec), resolveAgentCwd(ctx, sessionId), options.cwd);
     if (!cwd) {
       if (configuredButNoWorkspace()) {
+        logSilentBlock(sessionId, "workspace_unavailable", "tool");
         return {
           kind: "deny",
           reason: "Blocked by supervisor rule enforcement: workspace_unavailable",
@@ -198,6 +245,44 @@ export function createDshPlugin(ctx, options = {}) {
     return next();
   });
 
+  // P2: own recovery for a supervisor stream block instead of letting the
+  // custom failure code terminate the turn. Only SUPERVISOR_4B_BLOCKED is
+  // recoverable; upstream/transport failures keep their native handling.
+  register("agent/request-error", async (payload, next) => {
+    if (disposed) return next();
+    if (payload?.failure?.code !== "SUPERVISOR_4B_BLOCKED") return next();
+    const sessionId = sessionIdOf(payload) ?? payload?.agent?.id ?? null;
+    const entry = sessionId ? streamCorrections.get(sessionId) : null;
+    if (!entry || entry.count >= MAX_STREAM_CORRECTIONS) {
+      if (sessionId) streamCorrections.delete(sessionId);
+      return next();
+    }
+    entry.count += 1;
+    entry.pendingInject = true;
+    return { kind: "retry" };
+  });
+
+  // P2: inject the trusted correction reminder into the retried step so the
+  // model actually changes behaviour rather than replaying the same violation.
+  register("agent/pre-step", async (payload, next) => {
+    if (disposed) return next();
+    const sessionId = payload?.agent?.id ?? null;
+    const entry = sessionId ? streamCorrections.get(sessionId) : null;
+    if (!entry || !entry.pendingInject) return next();
+    entry.pendingInject = false;
+    const cited = (entry.ruleIds ?? []).slice(0, 4).join(", ");
+    const guidance = typeof entry.reminder === "string" && entry.reminder.trim()
+      ? entry.reminder.replace(/\s+/gu, " ").trim().slice(0, 400)
+      : `Revise the response to comply with the cited supervisor rules${cited ? ` (${cited})` : ""}.`;
+    const text = `Supervisor correction: the previous response was blocked (${entry.reason}). ${guidance}`;
+    const messages = Array.isArray(payload?.messages) ? payload.messages : [];
+    const template = messages.find((m) => m && m.role === "user");
+    const correction = template
+      ? { ...template, content: [{ type: "text", text }] }
+      : { role: "user", content: [{ type: "text", text }] };
+    return { kind: "enter", messages: [...messages, correction] };
+  });
+
   function cleanupSession(payload, ...rest) {
     if (disposed) return;
     const candidates = [payload, ...rest];
@@ -212,6 +297,7 @@ export function createDshPlugin(ctx, options = {}) {
       );
       if (!sessionId) continue;
       lastRequestBySession.delete(sessionId);
+      streamCorrections.delete(sessionId);
       for (const hook of hooks.values()) {
         try { hook.clearSession?.(sessionId); } catch { /* ignore */ }
       }
@@ -233,6 +319,7 @@ export function createDshPlugin(ctx, options = {}) {
     }
     hooks.clear();
     lastRequestBySession.clear();
+    streamCorrections.clear();
   }
 
   if (typeof ctx?.effect === "function") {

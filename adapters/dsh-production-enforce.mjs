@@ -15,6 +15,7 @@ import {
   DSH_STREAM_CONTRACT_VERSION,
   dshDecisionBlocker,
   dshToolArgsFingerprint,
+  isDshReadOnlyTool,
   normalizeDshToolArgs,
   requestTextOf,
 } from "./dsh-stream-filter.mjs";
@@ -61,9 +62,22 @@ function semanticRuleIds(decision) {
     .slice(0, 8);
 }
 
-function semanticDenialReason(ruleIds) {
+// P1: a denial receipt must tell the model HOW to comply, not just which rule
+// fired. A bare rule id leaves the model guessing, so it retries blindly and
+// loops. `reminder` is the coordinator's trusted deterministic rule text (never
+// model-authored), so it is safe to surface to the model. It goes into the
+// receipt only, never into the logs.
+function boundedReminder(reminder) {
+  if (typeof reminder !== "string") return null;
+  const flat = reminder.replace(/\s+/gu, " ").trim();
+  return flat ? flat.slice(0, 400) : null;
+}
+
+function semanticDenialReason(ruleIds, reminder = null) {
   const cited = ruleIds.slice(0, 4).join(", ");
-  return `Blocked by supervisor rule enforcement: semantic_violation_detected (rule: ${cited}). This tool call was not executed; revise it to comply with the cited rule before retrying.`;
+  const base = `Blocked by supervisor rule enforcement: semantic_violation_detected (rule: ${cited}). This tool call was not executed; revise it to comply with the cited rule before retrying.`;
+  const guidance = boundedReminder(reminder);
+  return guidance ? `${base} Required correction: ${guidance}` : base;
 }
 
 function semanticCorrectionDecision(decision) {
@@ -171,6 +185,7 @@ export function createDshProductionEnforceHook({
   gatewayFactory = undefined,
   budgetMs = undefined,
   contractVersion = DSH_HOST_CONTRACT_VERSION,
+  onStreamViolation = null,
 } = {}) {
   const enabled = isProjectAllowed(cwd, env, projectEnv);
   const validation = enabled
@@ -295,6 +310,7 @@ export function createDshProductionEnforceHook({
       confirmedCandidateId: typeof record.confirmedCandidateId === "string" &&
         record.confirmedCandidateId.trim()
         ? record.confirmedCandidateId.trim() : null,
+      reminder: boundedReminder(record.reminder),
       createdAt: now(),
     });
     return true;
@@ -311,6 +327,7 @@ export function createDshProductionEnforceHook({
     makeStreamFilter,
     streamFilterOptions: {
       onSemanticToolViolation: registerSemanticToolViolation,
+      onStreamViolation,
     },
     cwd,
     env,
@@ -423,6 +440,8 @@ export function createDshProductionEnforceHook({
           review_turn_id: reviewTurnId,
           interaction_key: `turn:${reviewTurnId}`,
           ...(callId ? { tool_call_id_hash: safeHash(callId) } : {}),
+          ...(sessionId ? { session_id: safeHash(sessionId) } : {}),
+          tool_name: name,
         });
       } catch {
         // Logging must not affect pre-execute enforcement.
@@ -485,7 +504,7 @@ export function createDshProductionEnforceHook({
         },
         decision: {
           kind: "deny",
-          reason: semanticDenialReason(ruleIds),
+          reason: semanticDenialReason(ruleIds, pending.reminder),
         },
       };
     }
@@ -498,6 +517,17 @@ export function createDshProductionEnforceHook({
           kind: "deny",
           reason: "Blocked by supervisor rule enforcement: coordinator_unavailable",
         },
+      };
+    }
+    // P0: read-only inspection tools skip semantic adjudication only. This sits
+    // AFTER both coordinator fail-closed gates on purpose: a missing coordinator
+    // must still deny every tool, read-only included. The exemption removes
+    // false positives, it never weakens the structural fail-closed invariant.
+    if (isDshReadOnlyTool(name)) {
+      return {
+        action: "allow",
+        reason: "read_only_tool",
+        decision: { kind: "allow" },
       };
     }
     const toolCall = {
@@ -557,7 +587,7 @@ export function createDshProductionEnforceHook({
         coordinatorDecision: decision,
         decision: {
           kind: "deny",
-          reason: semanticDenialReason(ruleIds),
+          reason: semanticDenialReason(ruleIds, decision.reminder),
         },
       };
     }

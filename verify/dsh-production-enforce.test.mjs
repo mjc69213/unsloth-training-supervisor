@@ -108,6 +108,8 @@ test("DSH plugin exports official named entry and registers stream/tool hooks", 
   assert.deepEqual(ctx.offs.sort(), [
     "agent/disposed",
     "agent/error",
+    "agent/pre-step",
+    "agent/request-error",
     "agent/turn-stopping",
     "llm/stream",
     "tools/post-execute",
@@ -859,7 +861,7 @@ test("DSH stream filter defers marked semantic tool retry to pre-execute", async
   const filter = createDshStreamFilter({
     upstreamFactory: () => toolCallStream(
       "call-sem-1",
-      "mcp__magpie__magpie-memory__memory_search",
+      "mcp__magpie__call_tool",
       args,
     ),
     coordinator,
@@ -880,7 +882,7 @@ test("DSH stream filter defers marked semantic tool retry to pre-execute", async
   assert.equal(records.length, 1);
   assert.equal(records[0].sessionId, "dsh-session-sem");
   assert.equal(records[0].callId, "call-sem-1");
-  assert.equal(records[0].toolName, "mcp__magpie__magpie-memory__memory_search");
+  assert.equal(records[0].toolName, "mcp__magpie__call_tool");
   assert.deepEqual(records[0].ruleIds, ["mem.pub.x.r19"]);
   assert.match(records[0].argsHash, /^[0-9a-f]{64}$/);
   assert.equal(JSON.stringify(logs).includes("SECRET_EVIDENCE"), false);
@@ -1028,6 +1030,146 @@ test("DSH pre-execute denies a deferred semantic tool call once without rerunnin
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("DSH stream filter exempts read-only inspection tools from semantic preflight", async () => {
+  const readOnly = [
+    "read", "grep", "glob", "cordis_inspect", "job_output",
+    "mcp__magpie__magpie-memory__memory_search",
+    "mcp__context-mode__ctx_search",
+  ];
+  for (const name of readOnly) {
+    const coordinator = makeCoordinator({
+      preflight: async () => {
+        throw new Error(`read-only tool ${name} must not reach semantic preflight`);
+      },
+    });
+    const filter = createDshStreamFilter({
+      upstreamFactory: () => toolCallStream(
+        "call-ro", name, JSON.stringify({ path: "README.md" }),
+      ),
+      coordinator,
+    });
+    const out = await collect(filter({ id: "model" }, {
+      sessionId: "dsh-session-ro",
+      messages: [{ role: "user", content: "inspect the repo" }],
+    }, {}));
+    assert.equal(out.at(-1)?.reason?.kind, "stop");
+    assert.equal(out.some((chunk) =>
+      chunk.type === "block-end" && chunk.block?.type === "tool-call"), true);
+    assert.equal(coordinator.calls.some((call) => call.kind === "preflight"), false);
+  }
+});
+
+test("DSH stream filter still preflights mutating and code-executing tools", async () => {
+  const mutating = [
+    "pwsh", "write", "edit", "apply_patch",
+    "mcp__context-mode__ctx_execute", "mcp__magpie__call_tool", "mcp__magpie__run_code",
+  ];
+  for (const name of mutating) {
+    const coordinator = makeCoordinator();
+    const filter = createDshStreamFilter({
+      upstreamFactory: () => toolCallStream(
+        "call-mut", name, JSON.stringify({ command: "echo hi" }),
+      ),
+      coordinator,
+    });
+    await collect(filter({ id: "model" }, {
+      sessionId: "dsh-session-mut",
+      messages: [{ role: "user", content: "run it" }],
+    }, {}));
+    assert.equal(
+      coordinator.calls.some((call) => call.kind === "preflight"),
+      true,
+      `${name} must still be preflighted`,
+    );
+  }
+});
+
+test("DSH deferral carries the trusted reminder to the model but never into logs", async () => {
+  const records = [];
+  const streamSeen = [];
+  const logs = [];
+  const coordinator = makeCoordinator({
+    preflight: async () => ({
+      action: "retry",
+      status: "violation",
+      reason: "semantic_violation_detected",
+      correction_source: "semantic_tool_violation",
+      ruleIds: ["mem.pub.x.r19"],
+      confirmed_candidate_id: "mem.pub.x.r19#10",
+      reminder: "SECRET_REMINDER_TEXT",
+    }),
+  });
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => toolCallStream(
+      "call-rem", "mcp__magpie__call_tool", JSON.stringify({ q: "x" }),
+    ),
+    coordinator,
+    log: (event, payload) => logs.push({ event, payload }),
+    onSemanticToolViolation: (record) => { records.push(record); return true; },
+    onStreamViolation: (record) => { streamSeen.push(record); },
+  });
+  await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-rem",
+    messages: [{ role: "user", content: "go" }],
+  }, {}));
+  assert.equal(records.length, 1);
+  assert.equal(records[0].reminder, "SECRET_REMINDER_TEXT");
+  assert.equal(JSON.stringify(logs).includes("SECRET_REMINDER_TEXT"), false);
+  // Tool-scope violations use the deferred deny channel, not stream recovery.
+  assert.equal(streamSeen.length, 0);
+});
+
+test("DSH text-scope retry is surfaced for bounded correction, not a silent turn death", async () => {
+  const seen = [];
+  const coordinator = makeCoordinator({
+    check: async () => ({
+      action: "retry",
+      status: "violation",
+      reason: "semantic_violation_detected",
+      ruleIds: ["mem.pub.x.r1"],
+      reminder: "Revise the answer to comply.",
+    }),
+  });
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => textStream("violating answer"),
+    coordinator,
+    onStreamViolation: (record) => { seen.push(record); },
+  });
+  const out = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-txt",
+    messages: [{ role: "user", content: "answer me" }],
+  }, {}));
+  assert.equal(out.at(-1)?.reason?.kind, "error");
+  assert.equal(out.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  assert.equal(seen.length >= 1, true);
+  assert.equal(seen[0].sessionId, "dsh-session-txt");
+  assert.equal(seen[0].scope, "text");
+  assert.deepEqual(seen[0].ruleIds, ["mem.pub.x.r1"]);
+  assert.equal(seen[0].reminder, "Revise the answer to comply.");
+});
+
+test("DSH correction hooks stay fail-closed without a pending supervisor correction", async () => {
+  const ctx = fakeCtx();
+  const plugin = dshPlugin.createDshPlugin(ctx, { env: {} });
+  const requestError = ctx.handlers.get("agent/request-error");
+  const preStep = ctx.handlers.get("agent/pre-step");
+  assert.equal(typeof requestError, "function");
+  assert.equal(typeof preStep, "function");
+  let nextCalls = 0;
+  const next = async () => { nextCalls += 1; return undefined; };
+  // Upstream failures keep their native handling.
+  assert.equal(await requestError(
+    { agent: { id: "s1" }, failure: { code: "SERVER", message: "boom" } }, next,
+  ), undefined);
+  // A supervisor block with no recorded correction must not loop.
+  assert.equal(await requestError(
+    { agent: { id: "s1" }, failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } }, next,
+  ), undefined);
+  assert.equal(await preStep({ agent: { id: "s1" }, messages: [] }, next), undefined);
+  assert.equal(nextCalls, 3);
+  plugin.dispose();
 });
 
 test("DSH two distinct semantic tool violations in one turn defer, deny pre-execute, then allow legal correction", async () => {
