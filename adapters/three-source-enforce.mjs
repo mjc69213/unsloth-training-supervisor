@@ -195,7 +195,63 @@ function normalizeNativeGlobs(rawGlobs) {
     .map((item) => item.trim());
 }
 
-function normalizeHostActiveTtsrRuleScopes(rules) {
+function hasUsableStringCondition(rule) {
+  const raw = rule.condition;
+  if (typeof raw === "string") return raw.trim() !== "";
+  if (Array.isArray(raw)) {
+    return raw.length > 0 &&
+      raw.every((item) => typeof item === "string" && item.trim() !== "");
+  }
+  return false;
+}
+
+const NATIVE_CONDITION_INLINE_FLAGS = Object.freeze(["i", "m", "s"]);
+const NATIVE_CONDITION_PASSTHROUGH_FLAGS = Object.freeze(["g", "u"]);
+
+// Installed Pi TTSR resolvers return compiled RegExp objects in
+// conditions: RegExp[] while the supervisor matcher consumes string
+// patterns (condition/conditions). Normalize that authoritative shape to
+// string patterns once, at the host-rule normalization boundary, keeping the
+// regex flags that carry matching semantics. i/m/s become the leading inline
+// flag group the matcher already supports; g/u are supplied by the matcher
+// itself. Any other flag or unknown shape is left untouched so the matcher
+// keeps the rule uncovered (fail-closed) instead of dropping semantics.
+function nativeConditionPattern(regex, host) {
+  if (!regex || typeof regex !== "object" || typeof regex.source !== "string") return null;
+  if (regex.source.trim() === "") return null;
+  if (typeof regex.flags !== "string") return null;
+  const knownFlags = new Set([
+    ...NATIVE_CONDITION_INLINE_FLAGS,
+    ...NATIVE_CONDITION_PASSTHROUGH_FLAGS,
+  ]);
+  if ([...regex.flags].some((flag) => !knownFlags.has(flag))) return null;
+  const inlineFlags = NATIVE_CONDITION_INLINE_FLAGS.filter((flag) => regex.flags.includes(flag));
+  if (inlineFlags.length > 0 && host !== "pi" && host !== "omp") return null;
+  const prefix = inlineFlags.length > 0 ? `(?${inlineFlags.join("")})` : "";
+  return `${prefix}${regex.source}`;
+}
+
+function normalizeNativeConditions(rule, host) {
+  if (hasUsableStringCondition(rule)) return rule;
+  const raw = rule.conditions;
+  if (!Array.isArray(raw) || raw.length === 0) return rule;
+  const patterns = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      if (item.trim() === "") return rule;
+      patterns.push(item);
+    } else if (item && typeof item === "object" && typeof item.source === "string") {
+      const pattern = nativeConditionPattern(item, host);
+      if (pattern === null) return rule;
+      patterns.push(pattern);
+    } else {
+      return rule;
+    }
+  }
+  return patterns.length > 0 ? { ...rule, condition: patterns } : rule;
+}
+
+function normalizeHostActiveTtsrRuleScopes(rules, host = "unknown") {
   if (!Array.isArray(rules)) return rules;
   return rules.map((rule) => {
     if (!rule || typeof rule !== "object") return rule;
@@ -210,6 +266,7 @@ function normalizeHostActiveTtsrRuleScopes(rules) {
       // so globs can never be widened into an OR with legacy patterns.
       normalized = { ...normalized, host_path_globs: globs };
     }
+    normalized = normalizeNativeConditions(normalized, host);
     return normalized;
   });
 }
@@ -480,7 +537,7 @@ export function buildProductionThreeSourceSnapshotInput({
     });
     const meta = input.snapshotMeta ?? {};
     if (usesCallerLoader && meta.resolved_ttsr_rules_status === "provided") {
-      input.resolvedTtsrRules = normalizeHostActiveTtsrRuleScopes(input.resolvedTtsrRules);
+      input.resolvedTtsrRules = normalizeHostActiveTtsrRuleScopes(input.resolvedTtsrRules, host);
       meta.resolved_ttsr_rules_source = "installed_pi_resolver";
     }
     const contextReadable = meta.context_files_count > 0 ||
@@ -536,7 +593,7 @@ export function buildProductionThreeSourceSnapshotInput({
       ttsrRules = resolvedTtsrRules;
       ttsrStatus = resolvedTtsrRulesStatus ?? "provided";
       ttsrReason = ttsrReason === "dsh_ttsr_rules_unavailable" ? null : ttsrReason;
-      if (ttsrStatus === "provided") ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules);
+      if (ttsrStatus === "provided") ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules, host);
     } else if (typeof ttsrRulesLoader === "function") {
       ttsrSource = "injected_ttsr_loader";
       try {
@@ -637,7 +694,7 @@ export function buildProductionThreeSourceSnapshotInput({
     }
   }
   if (ttsrSource === "wrap.resolvedTtsrRules" && resolvedTtsrRulesStatus === "provided") {
-    ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules);
+    ttsrRules = normalizeHostActiveTtsrRuleScopes(ttsrRules, host);
   }
   const hasPromptSource = typeof prompt === "string" || Array.isArray(prompt);
   const contextSource = explicitFiles ? "context.contextFiles" : "context.systemPrompt:<repo-rules>";

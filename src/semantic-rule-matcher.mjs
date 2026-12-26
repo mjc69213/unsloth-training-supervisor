@@ -548,12 +548,11 @@ function isDefaultSurfaceProse(entry) {
     !hasToolTriggerMetadata(entry);
 }
 
-// Unbound mandatory rules still fail closed, but only on surfaces they can
-// actually govern. Default prose from agents_md/magpie_memory is reviewed
-// semantically by default on DSH; on OMP/Pi it must keep the original
-// text/thinking fail-closed gate when its applicability covers that surface.
-// Explicit tool/file_write scope, explicit tool applicability and structured
-// tool triggers stay isolated as before.
+// Unbound mandatory rules fail closed only on surfaces they actually govern.
+// Pi's published/default-scope memory prose is contextual guidance: a verified
+// semantic violation can still interrupt, but lack of a deterministic contract
+// cannot prevent every draft from reaching the next step. Explicit applicability,
+// explicit scopes, structured tool triggers and AGENTS.md rules retain their gates.
 function unboundMandatoryAppliesToScope(entry, activeScope, host = "unknown") {
   const applicability = typeof entry?.rule_applicability === "string"
     ? entry.rule_applicability : classifyRuleApplicability(entry);
@@ -567,6 +566,7 @@ function unboundMandatoryAppliesToScope(entry, activeScope, host = "unknown") {
   if (activeScope === "text" || activeScope === "thinking") {
     if (toolTriggered) return false;
     if (isDefaultSurfaceProse(entry)) {
+      if (host === "pi" && entry.source === "magpie_memory") return false;
       if (host !== "omp" && host !== "pi") return false;
       return applicabilityAppliesToScope(applicability, activeScope);
     }
@@ -577,6 +577,9 @@ function unboundMandatoryAppliesToScope(entry, activeScope, host = "unknown") {
 
 function semanticReviewAppliesToScope(entry, activeScope, host = "unknown") {
   if (activeScope === "tool" && isDefaultSurfaceProse(entry)) return true;
+  if (host === "pi" && entry.source === "magpie_memory" && isDefaultSurfaceProse(entry)) {
+    return applicabilityAppliesToScope(entry.rule_applicability ?? classifyRuleApplicability(entry), activeScope);
+  }
   return unboundMandatoryAppliesToScope(entry, activeScope, host);
 }
 
@@ -1237,10 +1240,11 @@ function evaluateDeterministicConditions(entry, {
 } = {}) {
   const compiled = compileDeterministicCondition(entry, { host });
   if (!compiled.ok) return { ok: false, reason: compiled.reason };
-  if (host === "dsh" && entry?.source === "ttsr") {
-    // Native Pi/OMP TTSR semantics: any condition matches (OR), and a write
-    // tool's condition surface is its content only; the file path remains a
-    // separate scope/glob constraint handled before this function.
+  if (entry?.source === "ttsr" && (host === "dsh" || host === "pi" || host === "omp")) {
+    // Native TTSR semantics (OMP rule corpus shared by Pi/OMP/DSH): any
+    // condition matches (OR), and a write tool's condition surface is its
+    // content only; the file path remains a separate scope/glob constraint
+    // handled before this function.
     const sourceText = activeScope === "tool" &&
         String(toolName ?? "").trim().toLowerCase() === "write"
       ? (typeof toolArgs?.content === "string" ? toolArgs.content : "")
@@ -1253,18 +1257,16 @@ function evaluateDeterministicConditions(entry, {
     }
     return { ok: true, matched: false };
   }
-  const [first, ...rest] = compiled.patterns;
-  const flags = first.flags.includes("g") ? first.flags : `${first.flags}g`;
-  const globalPattern = new RegExp(first.source, flags);
   const sourceText = String(text ?? "");
-  for (const match of sourceText.matchAll(globalPattern)) {
-    if (!match[0]) continue;
-    const evidence = validateUnreleasedEvidence({ quote: match[0], prefixTail, text: sourceText });
-    if (!evidence.ok) continue;
-    if (rest.some((pattern) => !pattern.test(sourceText))) {
-      return { ok: true, matched: false };
+  for (const pattern of compiled.patterns) {
+    const flags = pattern.flags.includes("g") ? pattern.flags : `${pattern.flags}g`;
+    const globalPattern = new RegExp(pattern.source, flags);
+    for (const match of sourceText.matchAll(globalPattern)) {
+      if (!match[0]) continue;
+      const evidence = validateUnreleasedEvidence({ quote: match[0], prefixTail, text: sourceText });
+      if (!evidence.ok) continue;
+      return { ok: true, matched: true, quote: evidence.quote };
     }
-    return { ok: true, matched: true, quote: evidence.quote };
   }
   return { ok: true, matched: false };
 }

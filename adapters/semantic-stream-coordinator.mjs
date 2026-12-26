@@ -254,9 +254,13 @@ function confirmedCandidateIdOf(outcome) {
 }
 
 function semanticToolCorrectionSource(outcome, scope, baseLog = {}) {
+  if ((scope ?? outcome?.scope) !== "tool") return null;
+  if (outcome?.reason === "deterministic_contract_violation" ||
+      outcome?.deterministic_source === "contract") {
+    return "deterministic_contract_violation";
+  }
   if (outcome?.semantic_adjudicated !== true) return null;
   if (outcome?.reason !== "semantic_violation_detected") return null;
-  if ((scope ?? outcome?.scope) !== "tool") return null;
   if (baseLog?.deterministic_precheck === true ||
       baseLog?.deterministic_fallback === true) {
     return null;
@@ -268,7 +272,7 @@ function dshPerCallSemanticToolViolation({
   hostName, meta, scope, phase, preflight, correctionSource, toolCallId,
 }) {
   if (hostName !== "dsh" && meta?.host !== "dsh") return false;
-  if (scope !== "tool" || correctionSource !== "semantic_tool_violation") return false;
+  if (scope !== "tool" || !correctionSource) return false;
   if (!preflight && String(phase ?? "").toLowerCase() !== "toolcall_end") return false;
   return typeof toolCallId === "string" && toolCallId.trim() !== "";
 }

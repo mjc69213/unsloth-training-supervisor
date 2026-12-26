@@ -307,6 +307,19 @@ function createErrorEvent(model, reason, errorMessage, extra = null) {
   return { type: "error", reason, error };
 }
 
+function supervisorErrorEvent(model, result, reason) {
+  const message = reason === "unstructured_rules_unverified"
+    ? "本机 Supervisor 未能核验适用规则，已停止本轮。"
+    : reason === "correction_limit_exceeded"
+      ? "本机 Supervisor 的规则纠正次数已用完。"
+      : "本机 Supervisor 已按规则停止本轮。";
+  return createErrorEvent(model, "error", message, {
+    errorSource: "supervisor",
+    ruleIds: Array.isArray(result?.ruleIds) ? result.ruleIds : [],
+    ...cacheEvidenceFields(result),
+  });
+}
+
 function cacheEvidenceFields(decision) {
   const fields = {};
   if (decision?.cache_reused === true) fields.cache_reused = true;
@@ -521,6 +534,7 @@ export function createPiStreamFilter({
         if (toolDecision.action === "stop") {
           return {
             stop: true,
+            reason: toolDecision.reason ?? "stop",
             ruleIds: Array.isArray(toolDecision.ruleIds) ? toolDecision.ruleIds : [],
             ...cacheEvidenceFields(toolDecision),
           };
@@ -775,6 +789,7 @@ export function createPiStreamFilter({
               return {
                 accepted: false,
                 stop: true,
+                reason: preflightResult.reason ?? "stop",
                 ruleIds: preflightResult.ruleIds,
                 ...cacheEvidenceFields(preflightResult),
               };
@@ -839,6 +854,7 @@ export function createPiStreamFilter({
               return {
                 accepted: false,
                 stop: true,
+                reason: checkpoint.reason ?? "stop",
                 ruleIds: Array.isArray(checkpoint.ruleIds) ? checkpoint.ruleIds : [],
                 ...cacheEvidenceFields(checkpoint),
               };
@@ -1071,10 +1087,7 @@ export function createPiStreamFilter({
           if (!result.accepted && result.stop) {
             if (!ensureGateRelease()) return;
             finishReason = "stop";
-            const errorEvent = createErrorEvent(model, "error", "stream retry limit reached", {
-              ruleIds: Array.isArray(result.ruleIds) ? result.ruleIds : [],
-              ...cacheEvidenceFields(result),
-            });
+            const errorEvent = supervisorErrorEvent(model, result, result.reason ?? "stop");
             output.push(errorEvent);
             output.end(errorEvent.error);
             return;
@@ -1083,10 +1096,7 @@ export function createPiStreamFilter({
             if (attempt > retryBudget) {
               if (!ensureGateRelease()) return;
               finishReason = "retry_limit";
-              const errorEvent = createErrorEvent(model, "error", "stream retry limit reached", {
-                ruleIds: Array.isArray(result.ruleIds) ? result.ruleIds : [],
-                ...cacheEvidenceFields(result),
-              });
+              const errorEvent = supervisorErrorEvent(model, result, "correction_limit_exceeded");
               output.push(errorEvent);
               output.end(errorEvent.error);
               return;

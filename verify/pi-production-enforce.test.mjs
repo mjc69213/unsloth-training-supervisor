@@ -636,6 +636,104 @@ test("Pi host resolver loader defaults missing scope once without widening advis
   assert.equal(explicit.snapshotMeta.resolved_ttsr_rules_source, "context.resolvedTtsrRules");
 });
 
+test("Pi resolver RegExp conditions normalize for deterministic TTSR coverage", async () => {
+  const { checkDeterministic } = await import("../src/semantic-rule-matcher.mjs");
+  const bs = String.fromCharCode(92);
+  const rootSlash = ["C:", "Users", "mjc69"].join("/");
+  const rootBackslash = ["C:", "Users", "mjc69"].join(bs);
+  const backslashPattern = rootBackslash.replaceAll(bs, bs.repeat(4)) + bs.repeat(4) +
+    "[^\"" + bs.repeat(3) + "n]{1,60}" + bs + ".(md|txt)";
+  const slashPattern = rootSlash + "/[^/\"" + bs + "n]{1,60}" + bs + ".(md|txt)";
+  const rule = {
+    name: "file-placement-guard",
+    path: "C:/fixtures/pi/file-placement-guard.md",
+    content: "禁止用 edit 直接改用户根目录下的交付件。",
+    conditions: [new RegExp(backslashPattern, "u"), new RegExp(slashPattern, "u")],
+    scope: ["tool:edit"],
+    interruptMode: "always",
+    repeatMode: "after-gap",
+    unsupported: [],
+  };
+  const input = buildProductionThreeSourceSnapshotInput({
+    host: "pi",
+    cwd: "D:/fixtures/pi",
+    context: { systemPrompt: "static", messages: [] },
+    env: {},
+    ttsrRulesLoader: () => ({ status: "ok", rules: [rule] }),
+  });
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_source, "installed_pi_resolver");
+  const normalized = input.resolvedTtsrRules[0];
+  assert.deepEqual(normalized.condition, [rule.conditions[0].source, rule.conditions[1].source]);
+
+  const run = (toolArgs) => checkDeterministic({
+    host: "pi",
+    cwd: "D:/fixtures/pi",
+    hostSnapshot: input,
+    scope: "tool",
+    toolName: "edit",
+    toolArgs,
+    text: JSON.stringify(toolArgs),
+  });
+
+  const safe = await run({ path: "D:/fixtures/pi/safe.txt", oldText: "a", newText: "b" });
+  assert.equal(safe.status, "clean");
+  assert.equal(safe.deterministic_uncovered_count, 0);
+  assert.deepEqual(safe.deterministic_uncovered_rule_ids, []);
+
+  for (const target of [rootSlash + "/AGENTS.md", rootBackslash + bs + "AGENTS.md"]) {
+    const violating = await run({ path: target, oldText: "a", newText: "b" });
+    assert.equal(violating.status, "violation", target);
+    assert.equal(violating.reason, "deterministic_ttsr_condition_violation", target);
+    assert.equal(violating.violation.ruleId, "file-placement-guard", target);
+    assert.equal(violating.deterministic_uncovered_count, 0, target);
+  }
+});
+
+test("Pi resolver RegExp conditions preserve inline flags for deterministic TTSR coverage", async () => {
+  const { checkDeterministic } = await import("../src/semantic-rule-matcher.mjs");
+  const rule = {
+    name: "case-insensitive-guard",
+    path: "C:/fixtures/pi/case-insensitive-guard.md",
+    content: "禁止在编辑内容中写入 FORBIDDEN。",
+    conditions: [new RegExp("forbidden", "i")],
+    scope: ["tool:edit"],
+    interruptMode: "always",
+    repeatMode: "after-gap",
+    unsupported: [],
+  };
+  const input = buildProductionThreeSourceSnapshotInput({
+    host: "pi",
+    cwd: "D:/fixtures/pi",
+    context: { systemPrompt: "static", messages: [] },
+    env: {},
+    ttsrRulesLoader: () => ({ status: "ok", rules: [rule] }),
+  });
+  assert.equal(input.snapshotMeta.resolved_ttsr_rules_source, "installed_pi_resolver");
+  assert.deepEqual(input.resolvedTtsrRules[0].condition, ["(?i)forbidden"]);
+
+  const run = (toolArgs) => checkDeterministic({
+    host: "pi",
+    cwd: "D:/fixtures/pi",
+    hostSnapshot: input,
+    scope: "tool",
+    toolName: "edit",
+    toolArgs,
+    text: JSON.stringify(toolArgs),
+  });
+
+  const safe = await run({ path: "D:/fixtures/pi/a.txt", oldText: "ok", newText: "safe" });
+  assert.equal(safe.status, "clean");
+  assert.equal(safe.deterministic_uncovered_count, 0);
+
+  // The installed resolver compiled /forbidden/i; the normalized string must
+  // keep matching mixed-case variants instead of silently dropping the i flag.
+  const violating = await run({ path: "D:/fixtures/pi/a.txt", oldText: "ok", newText: "Forbidden" });
+  assert.equal(violating.status, "violation");
+  assert.equal(violating.reason, "deterministic_ttsr_condition_violation");
+  assert.equal(violating.violation.ruleId, "case-insensitive-guard");
+  assert.equal(violating.deterministic_uncovered_count, 0);
+});
+
 function sha256HexTest(value) {
   return createHash("sha256").update(String(value), "utf8").digest("hex");
 }

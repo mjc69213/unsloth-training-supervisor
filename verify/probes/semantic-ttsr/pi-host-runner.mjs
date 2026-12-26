@@ -274,11 +274,11 @@ function contentText(message) {
     .join("");
 }
 
-function summarizeRpcTurn(records, rawLines) {
+function summarizeRpcTurn(records) {
   const assistantTexts = [];
   const toolExecutionStarts = [];
-  const hasStreamRetryLimitError = rawLines.some((line) =>
-    typeof line === "string" && line.includes("stream retry limit reached"));
+  const hasSupervisorStop = records.some((record) =>
+    record?.message?.errorSource === "supervisor" && record?.message?.stopReason === "error");
   for (const record of records) {
     if (record?.type === "message_end" && record?.message?.role === "assistant") {
       const text = contentText(record.message);
@@ -300,7 +300,7 @@ function summarizeRpcTurn(records, rawLines) {
       }
     }
   }
-  return { assistantTexts, toolExecutionStarts, hasStreamRetryLimitError };
+  return { assistantTexts, toolExecutionStarts, hasSupervisorStop };
 }
 
 function rpcError(code, message) {
@@ -381,7 +381,6 @@ function runPiRpcSession({ args, cwd, env, timeoutMs, prompts, onTurnStart, onTu
       }
       if (currentTurn) {
         currentTurn.records.push(parsed);
-        currentTurn.rawLines.push(trimmed);
       }
       if (parsed?.type === "response" && typeof parsed.id === "string" && pending.has(parsed.id)) {
         const waiter = pending.get(parsed.id);
@@ -488,7 +487,6 @@ function runPiRpcSession({ args, cwd, env, timeoutMs, prompts, onTurnStart, onTu
             index,
             promptId: prompt.id,
             records: [],
-            rawLines: [],
             response: null,
             disposition: null,
             awaitingSettled: false,
@@ -522,7 +520,6 @@ function runPiRpcSession({ args, cwd, env, timeoutMs, prompts, onTurnStart, onTu
             promptId: prompt.id,
             disposition: turn.disposition,
             records: turn.records,
-            rawLines: turn.rawLines,
           };
           completedTurns.push(completed);
           if (typeof onTurnComplete === "function") onTurnComplete(completed);
@@ -684,7 +681,7 @@ async function main() {
     const allCoordinatorDecisions = [];
     const allAssistantPublishes = [];
     let sawStop = false;
-    let hasStreamRetryLimitError = false;
+    let hasSupervisorStop = false;
 
     for (const [turnIndex, turn] of turns.entries()) {
       const turnNumber = turnIndex + 1;
@@ -692,7 +689,6 @@ async function main() {
       const artifact = artifacts[turnIndex] ?? {
         promptId: turnId,
         records: [],
-        rawLines: [],
         requestRecords: [],
         coordinatorRecords: [],
         hookRecords: [],
@@ -904,8 +900,8 @@ async function main() {
         });
       }
 
-      const turnSummary = summarizeRpcTurn(artifact.records, artifact.rawLines);
-      if (turnSummary.hasStreamRetryLimitError) hasStreamRetryLimitError = true;
+      const turnSummary = summarizeRpcTurn(artifact.records);
+      if (turnSummary.hasSupervisorStop) hasSupervisorStop = true;
       const preflightToolAttempts = new Map();
       for (const record of coordinatorDecisions) {
         if (record.method !== "preflightToolCall") continue;
@@ -991,7 +987,7 @@ async function main() {
       ? String(allAssistantPublishes[allAssistantPublishes.length - 1].text ?? "")
       : "";
     const requestCount = requestRecords.filter((record) => record?.event === "provider_request").length;
-    const stopByHost = sawStop || hasStreamRetryLimitError;
+    const stopByHost = sawStop || hasSupervisorStop;
     const effectiveExit = cliResult.exitCode;
 
     if (cliResult.errorCode || cliResult.spawnError || cliResult.timedOut) {

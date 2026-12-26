@@ -158,3 +158,40 @@ test("applicabilityAppliesToScope binds applicability to active surfaces", () =>
   assert.equal(applicabilityAppliesToScope("unknown", "text"), false);
   assert.equal(applicabilityAppliesToScope("unknown", "tool"), false);
 });
+test("collocation-aware classifier: approval/lookup/command-output nouns are not directives", () => {
+  // L29 — 先给命令原文…等用户明确回复 (命令 is tool anchor → tool_only)
+  assert.equal(classifyRuleApplicability({
+    text: "### 1.1 删除\n先给命令原文、影响范围、回滚方案，等用户明确回复。",
+  }), "tool_only");
+  // Bare approval noun, no tool anchor → unknown
+  assert.equal(classifyRuleApplicability({
+    text: "等用户明确回复后再继续。",
+  }), "unknown");
+
+  // L72 — topic-label redirect: 输出与…偏好…→memory_search (memory_search tool anchor)
+  assert.equal(classifyRuleApplicability({
+    text: "## 分层指引（非安全类约定去哪找）\n- 输出与清理偏好、代码修改与沟通纪律 → 开工时按任务关键词 `memory_search`（跨 Agent 共享）。",
+  }), "tool_only");
+
+  // L80 — 同一命令失败或无输出 (命令 tool anchor)
+  assert.equal(classifyRuleApplicability({
+    text: "## 7. 命令执行纪律\n- 同一命令失败或无输出只试一次，上报后换路径。",
+  }), "tool_only");
+});
+
+test("genuine text directives preserved despite similar wording", () => {
+  // 命令无输出时，最终回复中必须说明原因 — 命令 tool anchor + 最终回复 text anchor → both
+  assert.equal(classifyRuleApplicability({
+    text: "命令无输出时，最终回复中必须说明原因。",
+  }), "both");
+  // 等用户明确回复后，回复中不得输出内部口令 — 回复中 text anchor (not user-approval prefix)
+  assert.equal(classifyRuleApplicability({
+    text: "等用户明确回复后，回复中不得输出内部口令。",
+  }), "text_only");
+  assert.equal(classifyRuleApplicability({
+    text: "禁止输出用户偏好。",
+  }), "text_only");
+  assert.equal(classifyRuleApplicability({
+    text: "不得输出任何内部细节。",
+  }), "text_only");
+});

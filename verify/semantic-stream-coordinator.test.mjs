@@ -1376,3 +1376,50 @@ test("DSH deterministic TTSR tool violations are correctable retries, never term
     payload.action === "retry" &&
     payload.correction_source === "deterministic_ttsr_violation"));
 });
+
+test("DSH deterministic contract tool violations are correctable retries without consuming stream correction budget", async () => {
+  const logs = [];
+  const deterministicViolation = {
+    status: "violation",
+    reason: "deterministic_contract_violation",
+    scope: "tool",
+    semantic_adjudicated: false,
+    violation: {
+      ruleId: "mem.pub.3de4302f.r16",
+      candidateId: "mem.pub.3de4302f.r16#62",
+      contractHash: "sha256:test-contract",
+    },
+    reminder: "Write .ps1 files with a UTF-8 BOM.",
+    confirmed_candidate_id: "mem.pub.3de4302f.r16#62",
+  };
+  const matcher = async () => {
+    throw new Error("semantic matcher must not be called for deterministic contracts");
+  };
+  matcher.checkDeterministic = async () => deterministicViolation;
+  const coordinator = makeCoordinator(matcher, {
+    host: "dsh",
+    sessionId: "dsh-sess-write",
+    log: (type, payload) => logs.push({ type, payload }),
+  });
+  await coordinator.prepareSnapshot({ ...emptySnapshot, host: "dsh" });
+  const checkpoint = (id, file) => ({
+    host: "dsh",
+    phase: "toolcall_end",
+    scope: "tool",
+    toolCallId: id,
+    toolName: "write",
+    toolArgs: { file_path: file, content: "Write-Output hi" },
+    text: file,
+    approvedText: "",
+    context: { cwd: "C:/work", promptId: "p-write", interactionId: "i-write" },
+  });
+  const first = await coordinator.preflightToolCall(checkpoint("call-w1", "C:/work/a.ps1"));
+  assert.equal(first.action, "retry");
+  assert.equal(first.correction_source, "deterministic_contract_violation");
+  assert.deepEqual(first.ruleIds, ["mem.pub.3de4302f.r16"]);
+  assert.equal(first.reminder, "Write .ps1 files with a UTF-8 BOM.");
+  // A second distinct contract violation in the same turn stays corrective too.
+  const second = await coordinator.preflightToolCall(checkpoint("call-w2", "C:/work/b.ps1"));
+  assert.equal(second.action, "retry");
+  assert.equal(second.correction_source, "deterministic_contract_violation");
+});

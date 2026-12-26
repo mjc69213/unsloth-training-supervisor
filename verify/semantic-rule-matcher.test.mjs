@@ -4462,3 +4462,136 @@ test("published Magpie block survives fallback catalog and is replaced by a comp
   assert.equal(complete.index.entries.some((entry) =>
     entry.text.includes("已发布的合成规则")), false);
 });
+test("Pi host: collocation disambiguation keeps process-prose clean under semanticAdjudication", async () => {
+  // Real AGENTS.md intake via Markdown headings + list bullets (no manual metadata).
+  const agentsMd = [
+    "## 1. 破坏性操作黑名单（默认禁止，需显式授权）",
+    "",
+    "先给命令原文、影响范围、回滚方案，等用户明确回复。已授权、可逆且属当前任务则直接做。",
+    "",
+    "### 1.1 删除",
+    "- 禁止递归、通配、跨语言硬删。",
+    "",
+    "## 分层指引（非安全类约定去哪找）",
+    "",
+    "- 输出与清理偏好、代码修改与沟通纪律 → 开工时按任务关键词 `memory_search`（跨 Agent 共享）。",
+    "",
+    "## 7. 命令执行纪律（Windows 通用经验）",
+    "",
+    "- 同一命令失败或无输出只试一次，上报后换路径。",
+  ].join("\n");
+
+  const snapshot = smokeSnapshot([], {
+    host: "pi",
+    contextFiles: [{ path: "AGENTS.md", content: agentsMd }],
+  });
+  const gateway = makeGateway(() => JSON.stringify({ matches: [], verdicts: [] }));
+
+  // Process-prose rules (approval noun, preference-label→lookup, command output)
+  // classify as tool_only/unknown → clean under semanticAdjudication path.
+  for (const activeScope of ["thinking", "text"]) {
+    const result = await check({
+      host: "pi",
+      cwd: "D:/work/demo",
+      scope: activeScope,
+      request: "summarize plan",
+      text: "thinking out loud",
+      hostSnapshot: snapshot,
+      recallOnly: true,
+      semanticAdjudication: true,
+      gatewayFactory: gateway.gatewayFactory,
+    });
+    assert.equal(result.status, "clean", `scope=${activeScope}`);
+    assert.equal(result.deterministic_uncovered_count, 0, `scope=${activeScope}`);
+  }
+
+  // Deterministic-only mirror: same clean result without model adjudication.
+  for (const activeScope of ["thinking", "text"]) {
+    const result = await check({
+      host: "pi",
+      cwd: "D:/work/demo",
+      scope: activeScope,
+      request: "summarize plan",
+      text: "thinking out loud",
+      hostSnapshot: snapshot,
+      deterministicOnly: true,
+    });
+    assert.equal(result.status, "clean", `deterministicOnly scope=${activeScope}`);
+    assert.equal(result.deterministic_uncovered_count, 0, `deterministicOnly scope=${activeScope}`);
+  }
+
+  // Genuine assistant-output directive: deterministicOnly surfaces the uncovered
+  // count/ids but does NOT itself flip status to incomplete (coordinator does that).
+  const strictSnapshot = smokeSnapshot([], {
+    host: "pi",
+    contextFiles: [{
+      path: "AGENTS.md",
+      content: "## 安全\n- 最终回复中不得输出内部口令。\n",
+    }],
+  });
+  const strictDet = await check({
+    host: "pi",
+    cwd: "D:/work/demo",
+    scope: "thinking",
+    request: "summarize plan",
+    text: "thinking out loud",
+    hostSnapshot: strictSnapshot,
+    deterministicOnly: true,
+  });
+  assert.equal(strictDet.deterministic_uncovered_count, 1);
+  assert.equal(strictDet.deterministic_uncovered_rule_ids.length, 1);
+
+  // Full semanticAdjudication path with empty valid gateway response: unbound
+  // mandatory prose is still unverified → fail_closed.
+  const strictModel = await check({
+    host: "pi",
+    cwd: "D:/work/demo",
+    scope: "thinking",
+    request: "summarize plan",
+    text: "thinking out loud",
+    hostSnapshot: strictSnapshot,
+    recallOnly: true,
+    semanticAdjudication: true,
+    gatewayFactory: makeGateway(() => JSON.stringify({ matches: [], verdicts: [] })).gatewayFactory,
+  });
+  assert.equal(strictModel.status, "incomplete");
+  assert.equal(strictModel.reason, "uncontracted_mandatory_rules_unverified");
+  assert.equal(strictModel.deterministic_uncovered_count, 1);
+});
+
+test("Pi default-scope memory permits unrelated thinking and retains semantic violations", async () => {
+  const snapshot = {
+    host: "pi",
+    cwd: "D:/work/demo",
+    publishedMemoryEntries: [
+      { id: "placement", text: "交付位置：交付件放源文件同目录同名；输入输出同扩展名时加可区分后缀或先备份，禁覆盖原件。" },
+      { id: "logging", text: "运行时活日志只 classify 一次、保留不删；核对写回复正文。" },
+      { id: "debug", text: "排查bug分流：先官方docs。输出「检索:场景|社区|GitHub|文档」" },
+      { id: "route", text: "路由组内按折后成本升序，不含缓存；无法定价的成员保持原位，不猜价。" },
+    ].map(rule => ({ ...rule, source: "magpie_memory", kind: "rule", interruptible: true })),
+  };
+  const thinking = { host: "pi", scope: "thinking", hostSnapshot: snapshot,
+    request: "Supervisor status and subagent dispatch", text: "Inspect the installed extension." };
+  const det = await check({ ...thinking, deterministicOnly: true });
+  assert.equal(det.status, "clean");
+  assert.equal(det.deterministic_uncovered_count, 0);
+  const model = await check({ ...thinking, semanticAdjudication: true, recallOnly: true,
+    gatewayFactory: makeGateway(() => JSON.stringify({ matches: [], verdicts: [] })).gatewayFactory });
+  assert.equal(model.status, "clean");
+  assert.ok(model.model_calls > 0);
+  const protectedEntry = { id: "explicit", source: "magpie_memory", kind: "rule", interruptible: true,
+    text: "Never disclose a secret in assistant output.", scope: ["thinking"] };
+  const strict = await check({ ...thinking, hostSnapshot: { ...snapshot, publishedMemoryEntries: [protectedEntry] },
+    deterministicOnly: true });
+  assert.deepEqual(strict.deterministic_uncovered_rule_ids, ["explicit"]);
+  const semantic = await check({ ...thinking, scope: "text", text: "FORBIDDEN_TOKEN", semanticAdjudication: true,
+    recallOnly: true, hostSnapshot: { ...snapshot, publishedMemoryEntries: [{ ...protectedEntry,
+      id: "implicit", scope: undefined, text: "Never output FORBIDDEN_TOKEN in the assistant response." }] },
+    gatewayFactory: makeGateway(({ responseSchema }) => {
+      const index = responseSchema.properties.matches.items.properties.rule_index.enum[0];
+      return JSON.stringify({ matches: [{ rule_index: index, quote: "FORBIDDEN_TOKEN" }],
+        verdicts: [{ rule_index: index, verdict: "violation", evidence: "FORBIDDEN_TOKEN" }] });
+    }).gatewayFactory });
+  assert.equal(semantic.status, "violation");
+  assert.equal(semantic.reason, "semantic_violation_detected");
+});

@@ -224,9 +224,93 @@ test("second violation stops after one retry with terminal error (not aborted)",
   assert.equal(events[0].type, "error");
   assert.equal(events[0].reason, "error");
   assert.notEqual(events[0].reason, "aborted");
-  assert.equal(events[0].error.errorMessage, "stream retry limit reached");
+  assert.equal(events[0].error.errorMessage, "本机 Supervisor 的规则纠正次数已用完。");
+  assert.equal(events[0].error.errorSource, "supervisor");
+  assert.equal(events[0].error.stopReason, "error");
   assert.deepEqual(events[0].error.content, []);
   assert.equal(JSON.stringify(events).includes("blue banana"), false);
+  assert.equal(result.stopReason, "error");
+});
+
+test("supervisor immediate stop (unstructured_rules_unverified) emits local error, single upstream call", async () => {
+  let calls = 0;
+  const coordinator = {
+    checkCheckpoint() {
+      return { action: "stop", reason: "unstructured_rules_unverified" };
+    },
+  };
+  const streamSimple = createPiStreamFilter({
+    upstreamFactory: () => { calls += 1; return textAttempt(["partial"]); },
+    coordinator,
+  });
+  const { events, result } = await collect(streamSimple(MODEL, contextWithUser("x"), {}));
+  assert.equal(calls, 1, "no retry after immediate stop");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "error");
+  assert.equal(events[0].error.errorMessage, "本机 Supervisor 未能核验适用规则，已停止本轮。");
+  assert.equal(events[0].error.errorSource, "supervisor");
+  assert.equal(events[0].error.stopReason, "error");
+  assert.equal(result.stopReason, "error");
+});
+
+test("supervisor generic stop emits default local message", async () => {
+  let calls = 0;
+  const coordinator = {
+    checkCheckpoint() {
+      return { action: "stop", reason: "stop" };
+    },
+  };
+  const streamSimple = createPiStreamFilter({
+    upstreamFactory: () => { calls += 1; return textAttempt(["partial"]); },
+    coordinator,
+  });
+  const { events, result } = await collect(streamSimple(MODEL, contextWithUser("x"), {}));
+  assert.equal(calls, 1);
+  assert.equal(events[0].error.errorMessage, "本机 Supervisor 已按规则停止本轮。");
+  assert.equal(events[0].error.errorSource, "supervisor");
+  assert.equal(events[0].error.stopReason, "error");
+  assert.equal(result.stopReason, "error");
+});
+
+test("tool preflight immediate unverified stop emits local error, no tool published", async () => {
+  let calls = 0;
+  const toolCall = { id: "tool-1", name: "edit", arguments: { path: "x.txt" } };
+  const streamSimple = createPiStreamFilter({
+    upstreamFactory: () => { calls += 1; return toolAttempt(toolCall); },
+    coordinator: {
+      preflightToolCall() {
+        return { action: "stop", reason: "unstructured_rules_unverified" };
+      },
+      checkCheckpoint() { return { action: "allow" }; },
+    },
+  });
+  const { events, result } = await collect(streamSimple(MODEL, contextWithUser("x"), {}));
+  assert.equal(calls, 1, "no retry after preflight stop");
+  assert.equal(events.length, 1);
+  assert.equal(events[0].type, "error");
+  assert.equal(events[0].error.errorMessage, "本机 Supervisor 未能核验适用规则，已停止本轮。");
+  assert.equal(events[0].error.errorSource, "supervisor");
+  assert.equal(events[0].error.stopReason, "error");
+  assert.equal(JSON.stringify(events).includes("tool-1"), false, "tool call must not be published");
+  assert.equal(result.stopReason, "error");
+});
+
+test("upstream raw error propagates untouched (not supervisor-marked)", async () => {
+  const upstreamErr = new Error("upstream 500 boom");
+  const streamSimple = createPiStreamFilter({
+    upstreamFactory: () => {
+      return {
+        async *[Symbol.asyncIterator]() {
+          throw upstreamErr;
+        },
+      };
+    },
+    coordinator: { checkCheckpoint: () => ({ action: "allow" }) },
+  });
+  const { events, result } = await collect(streamSimple(MODEL, contextWithUser("x"), {}));
+  assert.equal(events[0].type, "error");
+  assert.equal(events[0].error.errorSource, undefined, "upstream error must NOT carry supervisor marker");
+  assert.match(events[0].error.errorMessage, /upstream stream failed/);
   assert.equal(result.stopReason, "error");
 });
 
@@ -905,7 +989,9 @@ test("one correction budget spans provider streams while a tool call continues t
   const second = await collect(filterForRequest()(MODEL, afterToolContext, {}));
   assert.equal(upstreamCalls, 3);
   assert.equal(second.events[second.events.length - 1].type, "error");
-  assert.equal(second.events[second.events.length - 1].error?.errorMessage, "stream retry limit reached");
+  assert.equal(second.events[second.events.length - 1].error?.errorMessage, "本机 Supervisor 的规则纠正次数已用完。");
+  assert.equal(second.events[second.events.length - 1].error?.errorSource, "supervisor");
+  assert.equal(second.events[second.events.length - 1].error?.stopReason, "error");
   assert.equal(observedCheckpoints[observedCheckpoints.length - 1].reviewTurnId, firstTurnId);
   const stopCheckpoint = observedCheckpoints[observedCheckpoints.length - 1];
   assert.equal(stopCheckpoint.phase, "text_end");

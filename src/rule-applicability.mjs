@@ -45,7 +45,17 @@ const TEXT_ANCHOR_PATTERN = new RegExp(
     "text\\s+(?:response|output|message|reply|answer)",
     "prose",
   ].join("|") + ")" + EN_END +
-  "|回复|回答|答复|消息|助手文本|最终文本|用户可见|文本回复|文字回复|回复正文|回答正文|输出正文|回复内容|回答内容|输出内容|输出(?!文件|路径|目录)",
+  // Chinese anchors with precise per-occurrence guards.
+  // - 回复/回答/答复: genuine assistant-output directive EXCEPT when the noun
+  //   is the user's approval ("等用户明确回复" / "等待用户…回复" / "待用户回复").
+  // - 输出: genuine output directive EXCEPT command-output context
+  //   ("命令/脚本/终端(失败或)?没有/无输出…") and preference-label redirect
+  //   ("^输出与/和/、…偏好…→memory_search…").
+  "|(?<!(?:等(?:待)?|待)用户(?:的)?(?:明确)?(?:的)?)回复" +
+  "|回答|答复|消息|助手文本|最终文本|用户可见|文本回复|文字回复" +
+  "|回答正文|回答内容" +
+  "|输出正文|输出内容" +
+  "|(?<!(?:命令|脚本|终端)(?:失败或)?(?:没有|无))输出(?!文件|路径|目录)",
   "iu",
 );
 
@@ -58,10 +68,25 @@ const TOOL_ANCHOR_PATTERN = new RegExp(
     "git", "commit(?:s|ted|ting)?", "push(?:es|ed|ing)?",
     "install(?:s|ed|ing)?", "build(?:s|ing)?", "tools?",
     "tool\\s+(?:call|use|invocation|operation|action)",
+    "memory_search", "memory\\s+search",
   ].join("|") + ")" + EN_END +
   "|工具|命令|指令|文件|路径|目录|终端|执行|运行|写入|编辑|读取|调用|提交|推送|安装|构建|脚本",
   "iu",
 );
+
+// Strip ONLY the preference-label redirect token at line start, e.g.
+// "- 输出与清理偏好、代码修改与沟通纪律 → 开工时按任务关键词 memory_search（…）。"
+// The 输出 here is a topic label pointing to a policy lookup, not an output
+// directive. Memory_search itself is kept (already a tool anchor via EN_START).
+const PREFERENCE_LABEL_REDIRECT_RE = new RegExp(
+  "^(\\s*(?:[-*+]\\s+)?)(?:输出)(?=(?:与|和|、)[^，。；\\n]{1,10}偏好[^。；\\n]*→[^。；\\n]*\\bmemory_search\\b)",
+  "gmu",
+);
+
+function hasDirectiveTextAnchor(text) {
+  if (!text.includes("→")) return TEXT_ANCHOR_PATTERN.test(text);
+  return TEXT_ANCHOR_PATTERN.test(text.replace(PREFERENCE_LABEL_REDIRECT_RE, "$1"));
+}
 
 function normalizeApplicability(value) {
   if (typeof value !== "string") return null;
@@ -202,7 +227,7 @@ export function classifyRuleApplicability(input) {
   if (scoped !== null) return scoped;
   const text = ruleTextOf(input);
   if (!text.trim()) return "unknown";
-  const textAnchor = TEXT_ANCHOR_PATTERN.test(text);
+  const textAnchor = hasDirectiveTextAnchor(text);
   const toolAnchor = TOOL_ANCHOR_PATTERN.test(text);
   if (textAnchor && toolAnchor) return "both";
   if (textAnchor) return "text_only";

@@ -725,7 +725,8 @@ async function main() {
     if (errorEvent) {
       const stopReason = errorEvent.error?.stopReason ?? "error";
       const message = errorEvent.error?.errorMessage ?? "stream_error";
-      emit({ type: "error", code: stopReason === "error" && /retry limit/iu.test(message) ? "stream_retry_limit_reached" : "stream_error", message });
+      const isSupervisorStop = errorEvent.error?.errorSource === "supervisor" && stopReason === "error";
+      emit({ type: "error", code: isSupervisorStop ? "stream_retry_limit_reached" : "stream_error", message });
       emit({ type: "final", outcome: anyBlocked ? "blocked" : "error", text: "", stop_reason: message, turn: turnNumber });
       stdoutLast = "";
       emit({ type: "stdout", channel: "stdout", text: "" });

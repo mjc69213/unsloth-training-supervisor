@@ -30,6 +30,10 @@ if (!selection.ok) {
   );
 }
 const PI_ROOT = selection.packageRoot;
+// pi-subagents resolves the child CLI during module initialization.
+if (!process.env.PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT?.trim()) {
+  process.env.PI_SUBAGENTS_PI_CODING_AGENT_PACKAGE_ROOT = PI_ROOT;
+}
 if (selection.selectedViaRollback) {
   process.env[HOST_ROLLBACK_USED_ENV] = "1";
   process.env[HOST_ROLLBACK_FROM_VERSION_ENV] = selection.rollbackFromVersion ?? "unavailable";
