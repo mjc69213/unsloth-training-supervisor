@@ -6,6 +6,7 @@ import test from "node:test";
 import {
   HOST_RUNTIME_CONTRACTS,
   HOST_VERSION_COMPATIBILITY,
+  PI_MANAGED_FALLBACK_VERSION,
   getHostRuntimeContract,
   resolveHostLayout,
   resolveHostPackageRoot,
@@ -49,6 +50,7 @@ test("host runtime contracts support probing and optional compatibility override
   assert.equal(HOST_RUNTIME_CONTRACTS.omp.packageRootEnv, "SUPERVISOR_OMP_PACKAGE_ROOT");
   assert.equal("supportedVersions" in HOST_RUNTIME_CONTRACTS.pi, false);
   assert.equal(HOST_VERSION_COMPATIBILITY.pi["1.9.0"], HOST_RUNTIME_CONTRACTS.pi.defaultLayout);
+  assert.equal(HOST_VERSION_COMPATIBILITY.pi["1.10.0"], HOST_RUNTIME_CONTRACTS.pi.defaultLayout);
   assert.deepEqual(
     resolveHostLayout("pi", "99.0.0"),
     HOST_RUNTIME_CONTRACTS.pi.defaultLayout,
@@ -77,6 +79,64 @@ test("host package roots prefer explicit root, then env, then contract default",
     "C:/explicit/pi",
   );
   assert.equal(resolveHostPackageRoot("pi", { root: "", env: {} }), pi.defaultPackageRoot);
+});
+
+test("pi default package root follows the managed install current-version pointer", () => {
+  const home = mkdtempSync(path.join(os.tmpdir(), "host-runtime-contract-pi-"));
+  try {
+    const installRoot = path.join(home, ".pi", "agent", "install");
+    const releaseRoot = path.join(
+      installRoot,
+      "releases",
+      "1.10.0",
+      "node_modules",
+      "@earendil-works",
+      "pi-coding-agent",
+    );
+    writePiPackage(releaseRoot, { version: "1.10.0" });
+    mkdirSync(installRoot, { recursive: true });
+    writeFileSync(path.join(installRoot, "current-version"), "1.10.0\n", "utf8");
+
+    assert.equal(resolveHostPackageRoot("pi", { env: {}, home }), releaseRoot);
+    const validation = validateHostPackage("pi", { packageRoot: releaseRoot });
+    assert.equal(validation.ok, true);
+    assert.equal(validation.version, "1.10.0");
+    assert.equal(validation.layout.sdkMarker, HOST_RUNTIME_CONTRACTS.pi.defaultLayout.sdkMarker);
+
+    // A release distinct from PI_MANAGED_FALLBACK_VERSION proves the pointer
+    // itself is followed instead of the fallback always winning.
+    const pointerVersion = "1.9.0";
+    const pointerRoot = path.join(
+      installRoot,
+      "releases",
+      pointerVersion,
+      "node_modules",
+      "@earendil-works",
+      "pi-coding-agent",
+    );
+    writePiPackage(pointerRoot, { version: pointerVersion });
+    writeFileSync(path.join(installRoot, "current-version"), `${pointerVersion}\n`, "utf8");
+    assert.equal(resolveHostPackageRoot("pi", { env: {}, home }), pointerRoot);
+    const pointerValidation = validateHostPackage("pi", { packageRoot: pointerRoot });
+    assert.equal(pointerValidation.ok, true);
+    assert.equal(pointerValidation.version, pointerVersion);
+
+    const fallbackRoot = path.join(
+      installRoot,
+      "releases",
+      PI_MANAGED_FALLBACK_VERSION,
+      "node_modules",
+      "@earendil-works",
+      "pi-coding-agent",
+    );
+    // Pointer values are single path segments only; traversal text falls back.
+    writeFileSync(path.join(installRoot, "current-version"), "../escape\n", "utf8");
+    assert.equal(resolveHostPackageRoot("pi", { env: {}, home }), fallbackRoot);
+    rmSync(path.join(installRoot, "current-version"));
+    assert.equal(resolveHostPackageRoot("pi", { env: {}, home }), fallbackRoot);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });
 
 test("non-fixed versions with structurally compatible manifests are accepted", () => {

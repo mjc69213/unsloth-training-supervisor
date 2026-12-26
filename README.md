@@ -50,9 +50,12 @@
   `adapters/host-runtime-contract.mjs`：读取实际宿主 `package.json`，校验包名、
   版本格式、必要文件存在、SDK/源码锚点，并在 Pi 写入路径校验 write 定义哈希。
   版本号本身不是固定白名单，结构不兼容时继续 fail-closed；仅在路径/锚点存在
-  版本差异时使用可选兼容覆盖表。当前已验证的 `1.9.0` 是已知兼容项，不代表
-  其他版本（如 `19.8.3`）已通过验证；可用 `SUPERVISOR_PI_PACKAGE_ROOT` 指向
-  另一个满足能力契约的 Pi 包根目录。
+  版本差异时使用可选兼容覆盖表。当前已验证的 `1.9.0` 与 `1.10.0` 是已知兼容项，
+  不代表其他版本（如 `19.8.3`）已通过验证。默认包根目录跟随 Pi 自身
+  `~/.pi/agent/install/current-version` 指向的已安装版本（与
+  `~/.pi/agent/bin/pi-launcher.js` 同源，指针缺失或非法时回退到已验证的
+  `1.10.0`）；也可用 `SUPERVISOR_PI_PACKAGE_ROOT` 指向另一个满足能力契约的
+  Pi 包根目录。
 
 ### OMP
 
@@ -144,7 +147,7 @@ SUPERVISOR_THREE_SOURCE_SEMANTIC_ENFORCE=1
 
 # Pi
 SUPERVISOR_PI_ENFORCE_PROJECTS=D:/path/to/project
-SUPERVISOR_PI_PACKAGE_ROOT=C:/path/to/pi-coding-agent-1.9.0
+SUPERVISOR_PI_PACKAGE_ROOT=C:/path/to/pi-coding-agent-1.10.0
 SUPERVISOR_PI_ENFORCE_LOG_PATH=D:/path/to/pi-production-enforce.jsonl
 SUPERVISOR_PI_ENFORCE_STATE_PATH=D:/path/to/pi-production-enforce.state.json
 

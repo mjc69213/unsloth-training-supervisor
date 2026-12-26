@@ -39,11 +39,46 @@ const DSH_DEFAULT_LAYOUT = Object.freeze({
   sdkAnchor: null,
 });
 
+const PI_MANAGED_INSTALL_PARTS = Object.freeze([".pi", "agent", "install"]);
+const PI_MANAGED_PACKAGE_PARTS = Object.freeze([
+  "node_modules",
+  "@earendil-works",
+  "pi-coding-agent",
+]);
+// Used only when Pi's own current-version pointer is absent or malformed; must
+// stay the newest release the Pi layout in this contract was verified against.
+export const PI_MANAGED_FALLBACK_VERSION = "1.10.0";
+const PI_MANAGED_VERSION_PATTERN = /^[0-9A-Za-z._+-]+$/u;
+
+// Mirrors ~/.pi/agent/bin/pi-launcher.js: the installed release that Pi itself
+// runs is whatever <install>/current-version names, so the supervisor default
+// follows that published value instead of pinning a release directory.
+export function resolvePiManagedPackageRoot({ home = null } = {}) {
+  const baseHome = typeof home === "string" && home.length > 0 ? home : homedir();
+  const installRoot = join(baseHome, ...PI_MANAGED_INSTALL_PARTS);
+  let release = PI_MANAGED_FALLBACK_VERSION;
+  try {
+    const current = readFileSync(join(installRoot, "current-version"), "utf8").trim();
+    if (
+      current &&
+      current !== "." &&
+      current !== ".." &&
+      PI_MANAGED_VERSION_PATTERN.test(current)
+    ) {
+      release = current;
+    }
+  } catch {
+    // Missing/unreadable pointer: keep the verified fallback release.
+  }
+  return join(installRoot, "releases", release, ...PI_MANAGED_PACKAGE_PARTS);
+}
+
 // Optional overrides keyed by actual package version for path/anchor differences.
 // Unknown versions use the default layout; this table is never an allowlist.
 export const HOST_VERSION_COMPATIBILITY = Object.freeze({
   pi: Object.freeze({
     "1.9.0": PI_DEFAULT_LAYOUT,
+    "1.10.0": PI_DEFAULT_LAYOUT,
   }),
   omp: Object.freeze({
     "19.7.0": OMP_DEFAULT_LAYOUT,
@@ -58,17 +93,10 @@ export const HOST_RUNTIME_CONTRACTS = Object.freeze({
     host: "pi",
     packageName: "@earendil-works/pi-coding-agent",
     packageRootEnv: "SUPERVISOR_PI_PACKAGE_ROOT",
-    defaultPackageRoot: join(
-      homedir(),
-      ".pi",
-      "agent",
-      "install",
-      "releases",
-      "1.9.0",
-      "node_modules",
-      "@earendil-works",
-      "pi-coding-agent",
-    ),
+    // Getter so the value tracks Pi's current-version pointer on each read.
+    get defaultPackageRoot() {
+      return resolvePiManagedPackageRoot();
+    },
     defaultLayout: PI_DEFAULT_LAYOUT,
     writeDefinitionSha256: PI_WRITE_DEFINITION_SHA256,
   }),
@@ -106,12 +134,13 @@ export function getHostRuntimeContract(host) {
 
 export function resolveHostPackageRoot(
   host,
-  { root = null, env = process.env } = {},
+  { root = null, env = process.env, home = null } = {},
 ) {
   const contract = getHostRuntimeContract(host);
   if (typeof root === "string" && root.length > 0) return root;
   const configured = env?.[contract.packageRootEnv];
   if (typeof configured === "string" && configured.length > 0) return configured;
+  if (host === "pi") return resolvePiManagedPackageRoot({ home });
   return contract.defaultPackageRoot;
 }
 

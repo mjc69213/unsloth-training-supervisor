@@ -11,14 +11,16 @@ import {
   readHostRuntimeState,
   resolveHostRuntimeSelection,
 } from "../adapters/host-runtime-state.mjs";
-import { resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
+import { readHostPackageManifest, resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
 import { createPiStreamFilter, stableInteractionTurnId } from "../adapters/pi-stream-filter.mjs";
 import { createOmpStreamFilter } from "../adapters/omp-stream-filter.mjs";
 
 const MODEL = Object.freeze({ id: "fixture-model", provider: "fixture", api: "fixture-api" });
 const PI_ROOT = resolveHostPackageRoot("pi");
 const OMP_ROOT = resolveHostPackageRoot("omp");
-const PI_VERSION = "1.9.0";
+// The default Pi root follows the machine's current-version pointer, so the
+// expected version comes from the installed manifest rather than a literal.
+const PI_VERSION = readHostPackageManifest(PI_ROOT).version;
 const OMP_VERSION = "19.7.0";
 
 function tempDir() {

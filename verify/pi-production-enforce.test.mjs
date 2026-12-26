@@ -19,7 +19,7 @@ import {
 } from "../adapters/pi-production-enforce.mjs";
 import { initialize, load as loadEnforceSdk } from "../adapters/pi-cli-enforce-loader.mjs";
 import { createHostRuntimeGate } from "../adapters/host-runtime-state.mjs";
-import { resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
+import { readHostPackageManifest, resolveHostPackageRoot } from "../adapters/host-runtime-contract.mjs";
 import {
   THREE_SOURCE_ENFORCE_ENV,
   THREE_SOURCE_MEMORY_MODE_ENV,
@@ -532,7 +532,10 @@ test("Pi production hook confirms handshake and first closed-loop decision", asy
       assert.equal(gate.wrapCalled, true);
       assert.equal(gate.handshakeStatus, "confirmed");
       const state = JSON.parse(readFileSync(statePath, "utf8"));
-      assert.equal(state.last_known_good.version, "1.9.0");
+      assert.equal(
+        state.last_known_good.version,
+        readHostPackageManifest(resolveHostPackageRoot("pi")).version,
+      );
       assert.equal(state.last_known_good.package_root_sha256.length, 64);
       const records = readLog(fixture.logPath);
       assert.equal(records.some((record) =>
