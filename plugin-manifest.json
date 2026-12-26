@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "supervisor-pi-omp-plugin",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
   "description": "Versionable Pi/OMP/DSH plugin release package for the local supervisor: runtime package probing and capability validation, optional compatibility overrides, three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
   "runtimeValidation": {
