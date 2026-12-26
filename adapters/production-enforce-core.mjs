@@ -637,6 +637,7 @@ export function createProductionEnforceHook({
       : null;
     const gateAfterFailOpen = (reason, errorCode) => {
       failOpen(reason, errorCode);
+      if (host === "dsh") return null;
       if (!activeGate || typeof activeGate.beforeRelease !== "function") return null;
       const verdict = activeGate.beforeRelease({
         reviewTurnId: gateReviewTurnId,

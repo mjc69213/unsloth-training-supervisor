@@ -15,6 +15,7 @@ import {
   DSH_STREAM_CONTRACT_VERSION,
   dshDecisionBlocker,
   dshToolArgsFingerprint,
+  isDshAgentTeamsMemberTool,
   isDshReadOnlyTool,
   normalizeDshToolArgs,
   requestTextOf,
@@ -80,19 +81,22 @@ function semanticDenialReason(ruleIds, reminder = null, label = "semantic_violat
   return guidance ? `${base} Required correction: ${guidance}` : base;
 }
 
-const DSH_CORRECTABLE_TOOL_SOURCES = new Set([
-  "semantic_tool_violation",
-  "deterministic_ttsr_violation",
-]);
-
 function semanticCorrectionSourceOf(decision) {
-  const source = decision?.correction_source;
-  return DSH_CORRECTABLE_TOOL_SOURCES.has(source) ? source : null;
+  const source = typeof decision?.correction_source === "string"
+    ? decision.correction_source.trim() : "";
+  if (source) return source;
+  const reason = typeof decision?.reason === "string" ? decision.reason.trim() : "";
+  if (reason.startsWith("deterministic_ttsr")) return "deterministic_ttsr_violation";
+  if (reason.startsWith("deterministic_") ||
+      decision?.deterministic_fallback === true ||
+      decision?.deterministic_precheck === true) {
+    return "deterministic_contract_violation";
+  }
+  return "semantic_tool_violation";
 }
 
 function semanticCorrectionDecision(decision) {
   return decision?.action === "retry" &&
-    semanticCorrectionSourceOf(decision) !== null &&
     semanticRuleIds(decision).length > 0;
 }
 
@@ -196,6 +200,7 @@ export function createDshProductionEnforceHook({
   budgetMs = undefined,
   contractVersion = DSH_HOST_CONTRACT_VERSION,
   onStreamViolation = null,
+  onStreamSuccess = null,
 } = {}) {
   const enabled = isProjectAllowed(cwd, env, projectEnv);
   const validation = enabled
@@ -307,11 +312,12 @@ export function createDshProductionEnforceHook({
     if (!sessionId || !reviewTurnId || !callId || !toolName || !argsHash || ruleIds.length === 0) {
       return false;
     }
-    const correctionSource = DSH_CORRECTABLE_TOOL_SOURCES.has(record.correctionSource)
-      ? record.correctionSource : "semantic_tool_violation";
+    const correctionSource = nonEmptyString(record.correctionSource) ?? "semantic_tool_violation";
     const denialReason = nonEmptyString(record.denialReason) ??
       (correctionSource === "deterministic_ttsr_violation"
-        ? "deterministic_ttsr_condition_violation" : "semantic_violation_detected");
+        ? "deterministic_ttsr_condition_violation"
+        : (correctionSource.startsWith("deterministic_")
+          ? "deterministic_contract_violation" : "semantic_violation_detected"));
     const pendingKey = `${sessionId}|${reviewTurnId}|${callId}`;
     if (semanticCorrectionCalls.has(pendingKey)) return false;
     semanticCorrectionCalls.set(pendingKey, now());
@@ -345,6 +351,7 @@ export function createDshProductionEnforceHook({
     streamFilterOptions: {
       onSemanticToolViolation: registerSemanticToolViolation,
       onStreamViolation,
+      onStreamSuccess,
     },
     cwd,
     env,
@@ -420,6 +427,15 @@ export function createDshProductionEnforceHook({
     signal = null,
   } = {}) {
     if (!enabled || closed) return { decision: { kind: "allow" }, action: "allow" };
+    const source = explicitToolCall ?? exec ?? {};
+    const name = String(source.name ?? source.toolName ?? "").trim();
+    if (isDshAgentTeamsMemberTool(name)) {
+      return {
+        action: "allow",
+        reason: "agent_teams_member_management",
+        decision: { kind: "allow" },
+      };
+    }
     const reviewTurnId = reviewIdFor(request);
     if (!request || !reviewTurnId) {
       return {
@@ -431,8 +447,6 @@ export function createDshProductionEnforceHook({
         },
       };
     }
-    const source = explicitToolCall ?? exec ?? {};
-    const name = String(source.name ?? source.toolName ?? "").trim();
     const rawArgs = source.arguments ?? source.args ?? source.input ?? {};
     const args = normalizeDshToolArgs(name, rawArgs);
     const callId = typeof source.id === "string" && source.id.trim()

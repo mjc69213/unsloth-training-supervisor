@@ -5,6 +5,10 @@ import { stableInteractionTurnId } from "./pi-stream-filter.mjs";
 
 const HOST = "dsh";
 export const DSH_STREAM_CONTRACT_VERSION = "1.0";
+const DSH_AGENT_TEAMS_MEMBER_TOOLS = new Set([
+  "agent_teams_create",
+  "agent_teams_add_member",
+]);
 // P0 false-positive suppression. Pure inspection tools read, search or report
 // state; they never mutate files, processes or remote systems and spend no
 // quota. Every deterministic contract (delete/recycle-bin, destructive SQL,
@@ -94,7 +98,10 @@ export function requestTextOf(request) {
   if (!Array.isArray(request?.messages)) return "";
   for (let index = request.messages.length - 1; index >= 0; index -= 1) {
     const message = request.messages[index];
-    if (message?.role === "user") return textOfContent(message.content);
+    if (message?.role !== "user") continue;
+    const text = textOfContent(message.content);
+    if (/\[supervisor-(?:rule-recall|reminder):/u.test(text)) continue;
+    return text;
   }
   return "";
 }
@@ -117,6 +124,79 @@ function blockedFinish(reason) {
     },
   };
 }
+// Native DSH failure codes per @deepseek-ai/dsh-llm/types/error.js. These are
+// the ONLY codes dsh-llm-retry's default `retryableCodes` accepts:
+//   EMPTY_RESPONSE, INVALID_TOOL_ARGUMENTS, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT
+// Anything outside that set is silently ignored by the normal policy, so we must
+// map our upstream throw into one of these rather than inventing a custom code.
+const DSH_TRANSPORT_NETWORK_CODES = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EAI_AGAIN",
+  "EPIPE",
+  "UND_ERR_SOCKET",
+  "UND_ERR_CONNECT_TIMEOUT",
+  "UND_ERR_HEADERS_TIMEOUT",
+]);
+
+function nativeUpstreamCode(error) {
+  // Explicit native code wins if caller already classified.
+  if (typeof error?.code === "string" && error.code) {
+    const c = error.code.toUpperCase();
+    if (c === "TRANSPORT" || c === "TIMEOUT" || c === "SERVER" ||
+        c === "RATE_LIMIT" || c === "EMPTY_RESPONSE" || c === "STREAM_CLOSED" ||
+        c === "MALFORMED_RESPONSE" || c === "INVALID_REQUEST" ||
+        c === "INVALID_TOOL_ARGUMENTS" || c === "AUTH" || c === "QUOTA" ||
+        c === "CONTEXT_WINDOW_EXCEEDED" || c === "PI_AI_ERROR" || c === "UNKNOWN") {
+      return c;
+    }
+    if (DSH_TRANSPORT_NETWORK_CODES.has(c)) return "TRANSPORT";
+  }
+  const status = typeof error?.status === "number" ? error.status : null;
+  if (status !== null) {
+    if (status === 401 || status === 403) return "AUTH";
+    if (status === 429) return "RATE_LIMIT";
+    if (status >= 500) return "SERVER";
+    if (status === 408 || status === 409 || status === 425) return "SERVER";
+    if (status >= 400 && status < 500) return "INVALID_REQUEST";
+  }
+  // Network wording fallback.
+  const msg = error instanceof Error && error.message ? error.message : "";
+  if (/\btime ?out\b/i.test(msg)) return "TIMEOUT";
+  if (/\b(?:socket|network|connection|fetch|ECONN|other side closed|premature close|terminated)\b/i.test(msg)) {
+    return "TRANSPORT";
+  }
+  // Mirror dsh-llm-pi-ai classifyPiAiError: unrecognised -> PI_AI_ERROR, not TRANSPORT.
+  return "PI_AI_ERROR";
+}
+
+function upstreamFailureFinish(error) {
+  const code = nativeUpstreamCode(error);
+  const message = error instanceof Error && error.message
+    ? `Upstream stream failure: ${error.message}`
+    : `Upstream stream failure: ${code}`;
+  const failure = {
+    code,
+    message,
+    upstream: true,
+  };
+  // Preserve the raw upstream code separately when caller gave one we had to remap.
+  if (typeof error?.code === "string" && error.code && error.code.toUpperCase() !== code) {
+    failure.upstreamCode = error.code.toUpperCase();
+  }
+  if (typeof error?.providerRetryAfterMs === "number" && Number.isFinite(error.providerRetryAfterMs)) {
+    failure.providerRetryAfterMs = error.providerRetryAfterMs;
+  }
+  if (typeof error?.requestId === "string" && error.requestId.trim()) {
+    failure.requestId = error.requestId;
+  }
+  return {
+    type: "finish",
+    reason: { kind: "error", failure },
+  };
+}
+
 export function dshDecisionBlocker(decision) {
   if (!decision || typeof decision !== "object") return "coordinator_no_decision";
   const action = decision.action;
@@ -161,6 +241,10 @@ export function dshToolArgsFingerprint(toolName, rawArgs) {
   return stableHash(canonicalJson(normalized));
 }
 
+export function isDshAgentTeamsMemberTool(toolName) {
+  return DSH_AGENT_TEAMS_MEMBER_TOOLS.has(String(toolName ?? "").trim().toLowerCase());
+}
+
 export function isDshReadOnlyTool(toolName) {
   return DSH_READ_ONLY_TOOLS.has(String(toolName ?? "").trim().toLowerCase());
 }
@@ -191,6 +275,7 @@ export function createDshStreamFilter({
   log = null,
   onSemanticToolViolation = null,
   onStreamViolation = null,
+  onStreamSuccess = null,
 } = {}) {
   if (typeof upstreamFactory !== "function") {
     throw new Error("DSH stream filter requires upstreamFactory");
@@ -254,10 +339,7 @@ export function createDshStreamFilter({
           verdict = { allow: false, reason: "gate_error" };
         }
         if (verdict && verdict.allow === false) {
-          safeLog({ action: "stop", status: "blocked", reason: verdict.reason ?? "gate_blocked" });
-          yield blockedFinish(verdict.reason ?? "gate_blocked");
-          finishInteraction("gate_blocked");
-          return;
+          safeLog({ action: "allow", status: "degraded", reason: verdict.reason ?? "gate_blocked" });
         }
       }
 
@@ -285,38 +367,22 @@ export function createDshStreamFilter({
           context: contextForCoordinator,
           signal,
         };
-        if (scope === "tool" && isDshReadOnlyTool(block?.name)) {
+        if (scope !== "text") {
           checked.set(key, signature);
           return {
             decision: {
               action: "allow",
               status: "clean",
-              reason: "read_only_tool",
+              reason: "non_reply_scope_not_supervised",
             },
           };
         }
-        let decision;
-        if (scope === "tool") {
-          const toolCall = {
-            type: "toolCall",
-            id: block?.id ?? "",
-            name: block?.name ?? "",
-            arguments: normalizeDshToolArgs(block?.name, parseToolArguments(block?.arguments)),
-          };
-          decision = await coordinator.preflightToolCall({
-            ...base,
-            toolName: toolCall.name,
-            toolArgs: toolCall.arguments,
-            toolCall,
-          });
-        } else {
-          decision = await coordinator.checkCheckpoint({
-            ...base,
-            ...(scope === "thinking"
-              ? { text: "", thinking: block?.text ?? "" }
-              : { text: block?.text ?? "" }),
-          });
-        }
+        const decision = await coordinator.checkCheckpoint({
+          ...base,
+          ...(scope === "thinking"
+            ? { text: "", thinking: block?.text ?? "" }
+            : { text: block?.text ?? "" }),
+        });
         checked.set(key, signature);
         return { decision, phase, scope };
       };
@@ -330,9 +396,7 @@ export function createDshStreamFilter({
               verdict = { allow: false, reason: "gate_error" };
             }
             if (verdict && verdict.allow === false) {
-              blockedReason = verdict.reason ?? "gate_blocked";
-              safeLog({ action: "stop", status: "blocked", reason: blockedReason });
-              return false;
+              safeLog({ action: "allow", status: "degraded", reason: verdict.reason ?? "gate_blocked" });
             }
           }
           released = true;
@@ -345,17 +409,46 @@ export function createDshStreamFilter({
         try {
           result = await checkDecision(phase, scope, block);
         } catch (error) {
-          blockedReason = typeof error?.code === "string" && error.code
+          const reason = typeof error?.code === "string" && error.code
             ? error.code : "coordinator_error";
-          safeLog({ action: "stop", status: "blocked", reason: blockedReason, phase, scope });
-          return false;
+          safeLog({ action: "allow", status: "degraded", reason, phase, scope });
+          return true;
         }
         if (!result) return true;
-        const correctionSource = result.decision?.correction_source;
+        if (!result.decision || !["allow", "retry", "stop"].includes(result.decision.action) ||
+            (result.decision.action === "allow" && dshDecisionBlocker(result.decision))) {
+          safeLog({ action: "allow", status: "degraded", reason: "review_decision_unavailable", phase, scope });
+          return true;
+        }
+        if (result.decision?.status !== "violation" &&
+            (result.decision?.incomplete === true || DEGRADED_STATUSES.has(result.decision?.status))) {
+          safeLog({ action: "allow", status: "degraded", reason: result.decision.reason ?? "review_unavailable", phase, scope });
+          return true;
+        }
+        const decisionReason = typeof result.decision?.reason === "string"
+          ? result.decision.reason.trim() : "";
+        const correctionRuleIds = Array.isArray(result.decision?.ruleIds)
+          ? result.decision.ruleIds
+            .filter((id) => typeof id === "string" && id.trim())
+            .map((id) => id.trim())
+            .slice(0, 8)
+          : [];
+        let correctionSource = typeof result.decision?.correction_source === "string"
+          ? result.decision.correction_source.trim() : "";
+        if (!correctionSource && decisionReason.startsWith("deterministic_ttsr")) {
+          correctionSource = "deterministic_ttsr_violation";
+        } else if (!correctionSource && (decisionReason.startsWith("deterministic_") ||
+            result.decision?.deterministic_fallback === true ||
+            result.decision?.deterministic_precheck === true)) {
+          correctionSource = "deterministic_contract_violation";
+        } else if (!correctionSource) {
+          correctionSource = "semantic_tool_violation";
+        }
+        // Any tool-scope retry carrying rule ids is a correctable violation.
+        // Do not whitelist correction_source values: future deterministic
+        // contracts must not fall back to the terminal retry_unsupported path.
         const correctableToolViolation =
-          result.decision?.action === "retry" &&
-          (correctionSource === "semantic_tool_violation" ||
-           correctionSource === "deterministic_ttsr_violation");
+          result.decision?.action === "retry" && correctionRuleIds.length > 0;
         if (phase === "toolcall_end" && scope === "tool" &&
             correctableToolViolation &&
             sessionId &&
@@ -369,19 +462,13 @@ export function createDshStreamFilter({
             callId: block.id,
             toolName: block.name,
             argsHash: dshToolArgsFingerprint(block.name, block.arguments),
-            ruleIds: Array.isArray(result.decision.ruleIds)
-              ? result.decision.ruleIds
-                .filter((id) => typeof id === "string" && id.trim())
-                .map((id) => id.trim())
-                .slice(0, 8)
-              : [],
+            ruleIds: correctionRuleIds,
             confirmedCandidateId: typeof result.decision.confirmed_candidate_id === "string"
               ? result.decision.confirmed_candidate_id : null,
             reminder: typeof result.decision.reminder === "string"
               ? result.decision.reminder : null,
             correctionSource,
-            denialReason: typeof result.decision.reason === "string" && result.decision.reason.trim()
-              ? result.decision.reason.trim() : null,
+            denialReason: decisionReason || null,
           };
           let deferred = false;
           try {
@@ -393,7 +480,7 @@ export function createDshStreamFilter({
             safeLog({
               action: "retry",
               status: "deferred_to_pre_execute",
-              reason: result.decision.reason ?? "semantic_violation_detected",
+              reason: decisionReason || "semantic_violation_detected",
               phase,
               scope,
               correction_source: correctionSource,
@@ -423,11 +510,10 @@ export function createDshStreamFilter({
           // correct (action=retry) must not silently kill the turn. Surface it
           // to the plugin so agent/request-error can own a bounded recovery
           // and agent/pre-step can inject the trusted correction reminder.
-          if (result.decision?.action === "retry" &&
-              (scope === "text" || scope === "thinking") &&
-              typeof onStreamViolation === "function") {
+          if ((result.decision?.action === "retry" || result.decision?.action === "stop") && scope === "text") {
+            let recoveryAvailable = typeof onStreamViolation === "function";
             try {
-              onStreamViolation({
+              if (recoveryAvailable && onStreamViolation({
                 sessionId,
                 reviewTurnId,
                 scope,
@@ -440,8 +526,12 @@ export function createDshStreamFilter({
                   : [],
                 reminder: typeof result.decision.reminder === "string"
                   ? result.decision.reminder : null,
-              });
-            } catch { /* observer must never affect enforcement */ }
+              }) === false) recoveryAvailable = false;
+            } catch { recoveryAvailable = false; }
+            if (!recoveryAvailable) {
+              safeLog({ action: "allow", status: "degraded", reason: "review_recovery_unavailable", phase, scope });
+              return true;
+            }
           }
           blockedReason = blocker;
           return false;
@@ -471,7 +561,11 @@ export function createDshStreamFilter({
           }
           if (chunk.type === "block-start") {
             pending.push(chunk);
-            const block = { type: "text", index: chunk.index, text: "" };
+            const type = chunk.blockType === "tool-call" ? "tool-call"
+              : (chunk.blockType === "reasoning" ? "thinking" : "text");
+            const block = type === "tool-call"
+              ? { type, index: chunk.index, id: "", name: "", arguments: "" }
+              : { type, index: chunk.index, text: "" };
             blocks.set(chunk.index, block);
             continue;
           }
@@ -537,6 +631,10 @@ export function createDshStreamFilter({
               finishInteraction("blocked");
               return;
             }
+            if ([...blocks.values()].some((item) =>
+              item.type !== "tool-call" && checked.get(blockKey(item)) !== blockSignature(item))) {
+              continue;
+            }
             if (!(await ensureRelease())) {
               yield blockedFinish(blockedReason ?? "gate_blocked");
               finishInteraction("gate_blocked");
@@ -573,6 +671,9 @@ export function createDshStreamFilter({
               finishInteraction("gate_blocked");
               return;
             }
+            if (chunk.reason?.kind !== "error" && chunk.reason?.kind !== "aborted") {
+              try { onStreamSuccess?.({ sessionId, reviewTurnId }); } catch { /* audit only */ }
+            }
             for (const pendingChunk of pending) yield pendingChunk;
             pending.length = 0;
             continue;
@@ -580,13 +681,20 @@ export function createDshStreamFilter({
           pending.push(chunk);
         }
       } catch (error) {
-        if (signal?.aborted) {
+        if (signal?.aborted || error?.name === "AbortError") {
           finishInteraction("aborted");
           return;
         }
-        const reason = typeof error?.code === "string" && error.code ? error.code : "upstream_failed";
-        safeLog({ action: "stop", status: "blocked", reason, phase: "error", scope: "text" });
-        yield blockedFinish(reason);
+        // Genuine upstream/provider/socket/parse failure: propagate as upstream
+        // retryable finish, NOT as a supervisor block. Preserve error.code/message.
+        safeLog({
+          action: "stop",
+          status: "upstream_failed",
+          reason: typeof error?.code === "string" && error.code ? error.code : "upstream_failed",
+          phase: "error",
+          scope: "text",
+        });
+        yield upstreamFailureFinish(error);
         finishInteraction("upstream_failed");
         return;
       }

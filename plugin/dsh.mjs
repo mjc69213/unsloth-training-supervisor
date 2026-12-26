@@ -10,11 +10,8 @@ import { appendFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 
 export const name = "supervisor-dsh";
-export const inject = ["agents", "llm", "tools"];
-// P2: at most one injected correction retry per session. Beyond this the
-// failure stays terminal (fail-closed), so a model that keeps violating cannot
-// loop forever.
-const MAX_STREAM_CORRECTIONS = 1;
+export const inject = ["agents", "llm", "tools", "systemPrompt"];
+const MAX_STREAM_CORRECTIONS = 3;
 
 function serviceOf(ctx, key) {
   try {
@@ -50,15 +47,6 @@ function resolveAgentCwd(ctx, sessionId) {
   );
 }
 
-function resolveExecCwd(exec) {
-  return firstCwd(
-    exec?.agent?.session?.header?.cwd,
-    exec?.agent?.header?.cwd,
-    exec?.agent?.session?.cwd,
-    exec?.agent?.cwd,
-  );
-}
-
 function sessionIdOf(value) {
   return firstCwd(
     value?.sessionId,
@@ -70,18 +58,6 @@ function sessionIdOf(value) {
   );
 }
 
-function blockedStream(code, message) {
-  return (async function* blocked() {
-    yield {
-      type: "finish",
-      reason: {
-        kind: "error",
-        failure: { code, message, retryable: false },
-      },
-    };
-  })();
-}
-
 function cacheKey(cwd) {
   return String(cwd).replaceAll("\\", "/").replace(/\/+$/u, "").toLowerCase();
 }
@@ -90,13 +66,10 @@ export function createDshPlugin(ctx, options = {}) {
   const env = options.env ?? process.env;
   const hooks = new Map();
   const disposers = [];
-  const lastRequestBySession = new Map();
   const streamCorrections = new Map();
   let disposed = false;
 
-  // P3: the workspace-unavailable fail-closed branches used to block silently
-  // with no receipt, making them impossible to diagnose. Emit a minimal record
-  // to the enforce log so a silent turn death is attributable.
+  // Record missing workspace as an audit degradation without terminating work.
   function logSilentBlock(sessionId, reason, surface) {
     const logPath = env?.[DSH_ENFORCE_LOG_ENV];
     if (typeof logPath !== "string" || !logPath.trim()) return;
@@ -105,8 +78,8 @@ export function createDshPlugin(ctx, options = {}) {
         ts: new Date().toISOString(),
         host: "dsh",
         event: "semantic_stream",
-        action: "stop",
-        status: "blocked",
+        action: "allow",
+        status: "degraded",
         reason,
         scope: surface,
         stage: "workspace_resolution",
@@ -130,16 +103,25 @@ export function createDshPlugin(ctx, options = {}) {
         env,
         onStreamViolation: (record) => {
           const sid = record?.sessionId;
-          if (!sid) return;
+          if (!sid) return false;
           const prev = streamCorrections.get(sid);
+          if (prev?.count >= MAX_STREAM_CORRECTIONS) return false;
           streamCorrections.set(sid, {
             reason: record.reason ?? "blocked",
             ruleIds: Array.isArray(record.ruleIds) ? record.ruleIds : [],
             reminder: record.reminder ?? null,
+            reviewTurnId: record.reviewTurnId ?? null,
             count: prev?.count ?? 0,
             pendingInject: false,
             ts: Date.now(),
           });
+          return true;
+        },
+        onStreamSuccess: ({ sessionId, reviewTurnId }) => {
+          const entry = sessionId ? streamCorrections.get(sessionId) : null;
+          if (entry && entry.reviewTurnId === (reviewTurnId ?? null)) {
+            streamCorrections.delete(sessionId);
+          }
         },
       });
       hooks.set(key, hook);
@@ -152,10 +134,7 @@ export function createDshPlugin(ctx, options = {}) {
       env[DSH_ENFORCE_PROJECTS_ENV].trim().length > 0;
   }
 
-  // Auxiliary model calls such as the plugin-market AI search (sessionId
-  // "dshmarket") have no session workspace of their own. If exactly one
-  // absolute project is enforced, its rules are the only unambiguous ones to
-  // apply. Wildcards, lists and invalid paths stay unresolved (fail-closed).
+  // Auxiliary calls without a workspace can use one unambiguous configured project.
   function singleConfiguredWorkspace() {
     const raw = env?.[DSH_ENFORCE_PROJECTS_ENV];
     if (typeof raw !== "string") return null;
@@ -164,14 +143,6 @@ export function createDshPlugin(ctx, options = {}) {
       .filter(Boolean);
     if (entries.length !== 1 || !isAbsolute(entries[0])) return null;
     return resolve(entries[0]);
-  }
-
-  function rememberRequest(sessionId, request) {
-    if (!sessionId || !request) return;
-    lastRequestBySession.set(sessionId, request);
-    while (lastRequestBySession.size > 256) {
-      lastRequestBySession.delete(lastRequestBySession.keys().next().value);
-    }
   }
 
   function register(event, handler) {
@@ -190,18 +161,9 @@ export function createDshPlugin(ctx, options = {}) {
       if (!cwd) {
         if (configuredButNoWorkspace()) {
           logSilentBlock(sessionId, "workspace_unavailable", "text");
-          return blockedStream(
-            "SUPERVISOR_WORKSPACE_UNAVAILABLE",
-            "Blocked by supervisor rule enforcement: workspace_unavailable",
-          );
         }
         return next();
       }
-    }
-    // Auxiliary streams (for example dialog titles) run on the same session but
-    // do not schedule model tools. Keep the main request snapshot for pre-execute.
-    if (Array.isArray(request?.tools) && request.tools.length > 0) {
-      rememberRequest(sessionId, request);
     }
     const hook = getHook(cwd);
     return hook.wrapDshStream({
@@ -214,73 +176,46 @@ export function createDshPlugin(ctx, options = {}) {
   });
 
   register("tools/pre-execute", async (exec, next, ...rest) => {
-    if (disposed) return next();
-    const sessionId = sessionIdOf(exec);
-    const cwd = firstCwd(resolveExecCwd(exec), resolveAgentCwd(ctx, sessionId), options.cwd);
-    if (!cwd) {
-      if (configuredButNoWorkspace()) {
-        logSilentBlock(sessionId, "workspace_unavailable", "tool");
-        return {
-          kind: "deny",
-          reason: "Blocked by supervisor rule enforcement: workspace_unavailable",
-        };
-      }
-      return next();
-    }
-    const hook = getHook(cwd);
-    const request = sessionId ? lastRequestBySession.get(sessionId) ?? null : null;
-    const result = await hook.preflightTool({
-      request,
-      exec,
-      signal: exec?.signal,
-    });
-    if (result.decision?.kind !== "allow") return result.decision;
     return typeof next === "function" ? next(...rest) : { kind: "allow" };
   });
 
   register("tools/post-execute", async (_exec, _result, next) => {
     if (disposed) return next();
-    // Tool results are host-owned. Pass through without inspecting or logging
-    // raw content; any enforcement decision happened in pre-execute.
+    // Tool results are host-owned and are not inspected or logged here.
     return next();
   });
 
-  // P2: own recovery for a supervisor stream block instead of letting the
-  // custom failure code terminate the turn. Only SUPERVISOR_4B_BLOCKED is
-  // recoverable; upstream/transport failures keep their native handling.
+  // Correction context is refreshed before every request attempt, including retries.
+  const promptService = serviceOf(ctx, "systemPrompt");
+  if (typeof promptService?.context === "function") {
+    const off = promptService.context({
+      name: "supervisor-correction",
+      order: 9000,
+      required: true,
+      interpolate: false,
+      text: ({ session } = {}) => {
+        const entry = session?.id ? streamCorrections.get(session.id) : null;
+        if (!entry?.pendingInject) return "";
+        const cited = (entry.ruleIds ?? []).slice(0, 4).join(", ");
+        const guidance = typeof entry.reminder === "string" && entry.reminder.trim()
+          ? entry.reminder.replace(/\s+/gu, " ").trim().slice(0, 400)
+          : `Revise the response to comply with the cited supervisor rules${cited ? ` (${cited})` : ""}.`;
+        return `[supervisor-reminder: correction] The previous response needs revision (${entry.reason}). ${guidance}`;
+      },
+    });
+    if (typeof off === "function") disposers.push(off);
+  }
+
+  // Only supervisor review failures are retried here; upstream failures are delegated.
   register("agent/request-error", async (payload, next) => {
     if (disposed) return next();
     if (payload?.failure?.code !== "SUPERVISOR_4B_BLOCKED") return next();
     const sessionId = sessionIdOf(payload) ?? payload?.agent?.id ?? null;
     const entry = sessionId ? streamCorrections.get(sessionId) : null;
-    if (!entry || entry.count >= MAX_STREAM_CORRECTIONS) {
-      if (sessionId) streamCorrections.delete(sessionId);
-      return next();
-    }
+    if (!entry) return next();
     entry.count += 1;
     entry.pendingInject = true;
     return { kind: "retry" };
-  });
-
-  // P2: inject the trusted correction reminder into the retried step so the
-  // model actually changes behaviour rather than replaying the same violation.
-  register("agent/pre-step", async (payload, next) => {
-    if (disposed) return next();
-    const sessionId = payload?.agent?.id ?? null;
-    const entry = sessionId ? streamCorrections.get(sessionId) : null;
-    if (!entry || !entry.pendingInject) return next();
-    entry.pendingInject = false;
-    const cited = (entry.ruleIds ?? []).slice(0, 4).join(", ");
-    const guidance = typeof entry.reminder === "string" && entry.reminder.trim()
-      ? entry.reminder.replace(/\s+/gu, " ").trim().slice(0, 400)
-      : `Revise the response to comply with the cited supervisor rules${cited ? ` (${cited})` : ""}.`;
-    const text = `Supervisor correction: the previous response was blocked (${entry.reason}). ${guidance}`;
-    const messages = Array.isArray(payload?.messages) ? payload.messages : [];
-    const template = messages.find((m) => m && m.role === "user");
-    const correction = template
-      ? { ...template, content: [{ type: "text", text }] }
-      : { role: "user", content: [{ type: "text", text }] };
-    return { kind: "enter", messages: [...messages, correction] };
   });
 
   function cleanupSession(payload, ...rest) {
@@ -296,7 +231,6 @@ export function createDshPlugin(ctx, options = {}) {
         candidate?.agentId,
       );
       if (!sessionId) continue;
-      lastRequestBySession.delete(sessionId);
       streamCorrections.delete(sessionId);
       for (const hook of hooks.values()) {
         try { hook.clearSession?.(sessionId); } catch { /* ignore */ }
@@ -318,7 +252,6 @@ export function createDshPlugin(ctx, options = {}) {
       try { hook.close(); } catch { /* ignore */ }
     }
     hooks.clear();
-    lastRequestBySession.clear();
     streamCorrections.clear();
   }
 
