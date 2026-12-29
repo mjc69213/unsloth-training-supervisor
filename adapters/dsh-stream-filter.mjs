@@ -347,12 +347,22 @@ export function createDshStreamFilter({
       const blocks = new Map();
       const checked = new Map();
       let released = false;
+      let finalChecksDone = false;
       let blockedReason = null;
+
+      // A tool-call block anywhere in the turn means finalOnly text rules must
+      // never adjudicate: the turn continues into tool execution, so a trailing
+      // intent sentence is not an abandoned turn.
+      const turnHasToolCall = () =>
+        [...blocks.values()].some((item) => item.type === "tool-call");
 
       const checkDecision = async (phase, scope, block) => {
         const key = block ? blockKey(block) : `${phase}:${scope}`;
         const signature = block ? blockSignature(block) : `${key}:empty`;
-        if (checked.get(key) === signature) return null;
+        // The turn-final ("done") checkpoint always re-evaluates: it is the only
+        // pass that sees finalOnly rules, so the per-block signature cache must
+        // not short-circuit it.
+        if (phase !== "done" && checked.get(key) === signature) return null;
         const base = {
           host: HOST,
           contract_version: DSH_STREAM_CONTRACT_VERSION,
@@ -363,6 +373,7 @@ export function createDshStreamFilter({
           phase,
           scope,
           isFinal: phase === "done",
+          hasToolCall: turnHasToolCall(),
           request: requestText,
           context: contextForCoordinator,
           signal,
@@ -548,6 +559,20 @@ export function createDshStreamFilter({
         return true;
       };
 
+      // Turn-final text adjudication for finalOnly rules: runs once at stream
+      // end, only when the turn produced no tool-call block. Returns false when
+      // a finalOnly violation blocked the turn (blockedFinish already queued).
+      const runFinalTextChecks = async () => {
+        if (finalChecksDone) return true;
+        finalChecksDone = true;
+        if (turnHasToolCall()) return true;
+        for (const block of blocks.values()) {
+          if (block.type !== "text") continue;
+          if (!(await applyBlock(block, "done", "text"))) return false;
+        }
+        return true;
+      };
+
       const upstream = upstreamFactory(model, request, options);
       try {
         for await (const chunk of upstream) {
@@ -635,6 +660,11 @@ export function createDshStreamFilter({
               item.type !== "tool-call" && checked.get(blockKey(item)) !== blockSignature(item))) {
               continue;
             }
+            // Hold pending chunks until the turn either proves it continues
+            // into tool execution or passes turn-final (finalOnly)
+            // adjudication at finish. Releasing at text_end would leak an
+            // intent-only trailing sentence before the final check blocks it.
+            if (!turnHasToolCall()) continue;
             if (!(await ensureRelease())) {
               yield blockedFinish(blockedReason ?? "gate_blocked");
               finishInteraction("gate_blocked");
@@ -657,6 +687,13 @@ export function createDshStreamFilter({
                 return;
               }
               void index;
+            }
+            // Turn-final adjudication of finalOnly text rules: only when the
+            // turn ended without any tool-call block.
+            if (!(await runFinalTextChecks())) {
+              yield blockedFinish(blockedReason ?? "blocked");
+              finishInteraction("blocked");
+              return;
             }
             if (blocks.size === 0 && !released) {
               if (!(await applyBlock({ type: "text", index: 0, text: "" }, "done", "text"))) {
@@ -712,6 +749,13 @@ export function createDshStreamFilter({
           finishInteraction("blocked");
           return;
         }
+      }
+      // Streams without a finish chunk still owe turn-final finalOnly
+      // adjudication before held text is released.
+      if (!(await runFinalTextChecks())) {
+        yield blockedFinish(blockedReason ?? "blocked");
+        finishInteraction("blocked");
+        return;
       }
       if (!(await ensureRelease())) {
         yield blockedFinish(blockedReason ?? "gate_blocked");

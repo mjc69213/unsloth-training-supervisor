@@ -207,16 +207,19 @@ export function createDshPlugin(ctx, options = {}) {
   }
 
   // Only supervisor review failures are retried here; upstream failures are delegated.
-  register("agent/request-error", async (payload, next) => {
+  const handleRequestRetry = async (payload, next) => {
     if (disposed) return next();
-    if (payload?.failure?.code !== "SUPERVISOR_4B_BLOCKED") return next();
+    const failureCode = payload?.reason?.failure?.code ?? payload?.failure?.code;
+    if (failureCode !== "SUPERVISOR_4B_BLOCKED") return next();
     const sessionId = sessionIdOf(payload) ?? payload?.agent?.id ?? null;
     const entry = sessionId ? streamCorrections.get(sessionId) : null;
     if (!entry) return next();
     entry.count += 1;
     entry.pendingInject = true;
     return { kind: "retry" };
-  });
+  };
+  register("agent/request-finish", handleRequestRetry);
+  register("agent/request-error", handleRequestRetry);
 
   function cleanupSession(payload, ...rest) {
     if (disposed) return;
@@ -258,7 +261,7 @@ export function createDshPlugin(ctx, options = {}) {
   if (typeof ctx?.effect === "function") {
     ctx.effect(() => dispose, "supervisor-dsh: stream and tool hooks");
   }
-  return { dispose, hooks };
+  return { dispose, hooks, streamCorrections };
 }
 
 export function apply(ctx) {

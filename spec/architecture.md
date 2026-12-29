@@ -65,6 +65,17 @@ Pi 显式加载 `ttsr/index.ts` 时，夹具 `read` 在 `tool_call` 被拒绝，
 
 文本的作用域或优先级未确认时，即使已送达，适用性仍可为 `unobservable`。适配器只采集实际发出请求中可定位的最小送达元数据，保留内容和私密标识的最小脱敏引用。
 
+### DSH 宿主接入
+
+来源：`~/.dsh/AGENTS.md` §1（2026-12-28 三源统筹分诊迁入，原文见 `C:/Users/mjc69/Downloads/_trash/2026-12-28_three-source-triage-batch2/.dsh-AGENTS.md.bak`）。DSH 与 omp/pi 不同，无原生扩展接口，接入经监督器插件：
+
+- 监督器通过 `D:/software/Unsloth-training/supervisor/plugin/dsh.mjs` 注册 DSH 的 `llm/stream`、`tools/pre-execute`、`tools/post-execute` 三个钩子；规则卡加载经 `loadDshHostTtsrRules` 读取 `~/.dsh/agent/rules/` 与 `~/.dsh/ttsr/rules.json`。
+- 强制执行默认关闭，仅在 `SUPERVISOR_DSH_ENFORCE_PROJECTS` 显式列入当前项目（绝对路径或与宿主规范化后的 cwd 匹配）时启用。未列入白名单不强制；已配置白名单但无法解析工作区按 fail-closed 阻断。相关环境变量：`SUPERVISOR_DSH_ENFORCE_PROJECTS`、`SUPERVISOR_DSH_ENFORCE_LOG_PATH`、`SUPERVISOR_DSH_ENFORCE_STATE_PATH`、`SUPERVISOR_DSH_HOST_VERSION`。宿主能力经 `ctx` 的事件、LLM 与工具服务探测，不假定 Pi/OMP 包根目录，不伪造会话、请求或版本 ID。
+- `llm/stream` 按块检查文本、思考与工具调用内容，通过后才释放缓冲块；拦截返回带 `SUPERVISOR_4B_BLOCKED` 的 `finish` 错误，不向宿主泄漏待释放文本；无法解析工作区返回 `SUPERVISOR_WORKSPACE_UNAVAILABLE`（静默阻断已落日志）。
+- DSH 适配器对 coordinator 的 `retry` 决策按作用域区分：工具作用域（`scope=tool`）语义违规延迟到 `tools/pre-execute` 否决，回执作为 `isError` 工具结果喂回模型自行纠正（回合继续）；文本/思考作用域违规经 `agent/request-error` 接管为有限次纠正重试（`agent/pre-step` 注入受信纠正指引，默认上限 1 次，超限 fail-closed）。确定性 TTSR 的工具级违规同样不终止回合：`deterministic_ttsr_violation` 纠正重试，延迟到 `tools/pre-execute` 以带指引的 `isError` 否决，不走 once/after-gap 重复抑制；文本/思考作用域确定性违规与纠正超限直接阻断。只读检查类工具（read/grep/glob/检索/inspect/status 等）豁免语义判定，确定性契约仍只约束变更类工具。
+- `tools/pre-execute` 工具执行前规则预检：找不到当前交互的 coordinator 直接拒绝，不执行工具函数——该 fail-closed 门覆盖所有工具，只读豁免位于两道 coordinator 门之后，只跳过语义判定、不绕过结构性拒绝。`tools/post-execute` 仅透传，不检查不记录工具结果。
+- DSH 适配器优先从宿主注入的 `agent-instructions` 消息提取 AGENTS.md 规则（含加载、更新与移除事件），也支持 `context.contextFiles` 与系统提示上下文文件；普通 user 消息仿写的 `Instructions from:` 不作受信指令来源。DSH 会话经独立 MCP 工具访问 Magpie 属普通工具访问，与监督器三源运行时对记忆规则的强制执行是两条独立路径，不得混同。DSH `write` 仅在参数恰为 `{ file_path, content }` 两字符串字段时归一化为 `{ path, content }`，带额外字段不归一化、保持 fail-open。
+
 ## 判定、提醒与降级
 
 ```mermaid

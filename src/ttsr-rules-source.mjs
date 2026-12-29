@@ -86,6 +86,13 @@ function buildRule({ ruleName, dir, fileName, text, meta, body, override = {} })
   const interruptMode = override.interruptMode ?? meta.interruptMode ?? "unknown";
   const repeatMode = override.repeatMode ?? meta.repeatMode ?? "unknown";
   const agents = Array.isArray(meta.agents) ? meta.agents : metaValue(meta.agents);
+  // finalOnly: rule text is adjudicated only at the turn-final checkpoint
+  // (stream end with no tool-call blocks), never at per-block text_end.
+  // Only meaningful for scope "text" rules on hosts that emit a final
+  // checkpoint; absent/false keeps the legacy per-block behavior.
+  const finalOnly = meta.finalOnly === true ||
+    String(meta.finalOnly ?? "").trim().toLowerCase() === "true" ||
+    override.finalOnly === true;
   const rulePath = join(dir, fileName);
   const metadata = {
     ...meta,
@@ -97,6 +104,7 @@ function buildRule({ ruleName, dir, fileName, text, meta, body, override = {} })
     interruptMode,
     repeatMode,
     agents,
+    finalOnly,
   };
   return {
     id: `ttsr.${ruleName}`,
@@ -115,6 +123,7 @@ function buildRule({ ruleName, dir, fileName, text, meta, body, override = {} })
     repeatMode,
     repeat_mode: repeatMode,
     agents,
+    finalOnly,
     metadata,
   };
 }
@@ -278,6 +287,9 @@ function normalizeDshRule(rule, meta) {
     : (typeof globsRaw === "string" && globsRaw.trim() ? [globsRaw.trim()] : []);
   const repeatGap = Number.isFinite(Number(meta.repeatGap)) && Number(meta.repeatGap) >= 1
     ? Math.floor(Number(meta.repeatGap)) : 10;
+  const finalOnly = meta.finalOnly === true ||
+    String(meta.finalOnly ?? "").trim().toLowerCase() === "true" ||
+    rule.finalOnly === true;
   return {
     ...rule,
     condition: conditions,
@@ -287,6 +299,7 @@ function normalizeDshRule(rule, meta) {
     repeatMode: rule.repeatMode === "unknown" ? "once" : rule.repeatMode,
     repeat_mode: rule.repeatMode === "unknown" ? "once" : rule.repeatMode,
     repeatGap,
+    finalOnly,
     metadata: {
       ...rule.metadata,
       condition: conditions,
@@ -294,6 +307,7 @@ function normalizeDshRule(rule, meta) {
       globs,
       repeatMode: rule.repeatMode === "unknown" ? "once" : rule.repeatMode,
       repeatGap,
+      finalOnly,
     },
   };
 }

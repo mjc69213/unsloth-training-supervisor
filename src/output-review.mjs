@@ -77,6 +77,7 @@ const HOST_RULE_METADATA_KEYS = Object.freeze([
   "command_patterns", "commandPatterns", "metadata", "condition", "conditions",
   "astCondition", "globs", "host_path_globs", "scope_explicit",
   "applicability_explicit", "applicability", "rule_applicability",
+  "finalOnly", "final_only",
 ]);
 const TOOL_BLOCK_TYPES = new Set([
   "toolCall", "tool_call", "toolUse", "tool_use",

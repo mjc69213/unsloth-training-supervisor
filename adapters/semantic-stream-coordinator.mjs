@@ -1121,6 +1121,10 @@ export function createSemanticStreamCoordinator(options = {}) {
       approved_chars: approvedText.length,
       correction_count: state.corrections,
     };
+    // Turn-final text adjudication: only the stream-end checkpoint with no
+    // tool-call blocks in the turn evaluates finalOnly rules (and only they).
+    const finalOnlyCheck = host === "dsh" && scope === "text" && diagnostics.is_final === true &&
+      checkpoint.hasToolCall !== true;
 
     if (!text) {
       const decision = decisionAllow({ status: "clean", reason: "empty_fragment", interactionKey });
@@ -1181,6 +1185,7 @@ export function createSemanticStreamCoordinator(options = {}) {
       fragmentSha256(text),
       fragmentSha256(approvedText),
       fragmentSha256(toolArgsText),
+      finalOnlyCheck ? "final" : "partial",
     ].join("|");
     const cached = state.cache.get(cacheKey);
     if (cached) {
@@ -1259,6 +1264,7 @@ export function createSemanticStreamCoordinator(options = {}) {
       promptId: promptId ?? undefined,
       turnId: turnId ?? undefined,
       requestId: requestId ?? undefined,
+      finalOnlyCheck,
       ...(checkpoint.trustedContractCleanGate === true
         ? {
             trustedContractCleanGate: true,
@@ -1423,6 +1429,11 @@ export function createSemanticStreamCoordinator(options = {}) {
       deadlineAt: state.deadlineAt,
       isStale: () => callSeq !== state.seq || state.finished || Boolean(signal?.aborted) ||
         clock() >= state.deadlineAt,
+      // The turn-final check only re-evaluates finalOnly rules, which carry a
+      // deterministic condition contract. Running it deterministically keeps
+      // the extra pass cheap (no second model adjudication per turn) and keeps
+      // a supplementary guard from failing a turn closed on budget pressure.
+      ...(finalOnlyCheck ? { deterministicOnly: true } : {}),
     };
 
     let outcome;

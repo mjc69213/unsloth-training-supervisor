@@ -109,6 +109,7 @@ test("DSH plugin exports official named entry and registers stream/tool hooks", 
     "agent/disposed",
     "agent/error",
     "agent/request-error",
+    "agent/request-finish",
     "agent/turn-stopping",
     "llm/stream",
     "tools/post-execute",
@@ -610,12 +611,152 @@ test("DSH stream filter releases safe text and records boundary decision fields"
   const output = await collect(filter({ id: "model" }, request, {}));
   assert.equal(output.some((chunk) => chunk.type === "text-delta" && chunk.text === "safe answer"), true);
   assert.equal(output.at(-1)?.type, "finish");
-  assert.equal(coordinator.calls.length, 1);
+  assert.equal(coordinator.calls.length, 2);
   const check = coordinator.calls[0].input;
   assert.equal(check.phase, "text_end");
   assert.equal(check.scope, "text");
   assert.equal(check.attempt, 1);
   assert.equal(check.isRetry, false);
+  const finalCheck = coordinator.calls[1].input;
+  assert.equal(finalCheck.phase, "done");
+  assert.equal(finalCheck.scope, "text");
+  assert.equal(finalCheck.isFinal, true);
+  assert.equal(finalCheck.hasToolCall, false);
+});
+
+test("DSH stream filter holds text for turn-final finalOnly adjudication without leaking", async () => {
+  const coordinator = makeCoordinator({
+    check: async (input) => input.phase === "done"
+      ? {
+        action: "retry",
+        status: "violation",
+        reason: "deterministic_ttsr_condition_violation",
+        ruleIds: ["ttsr.no-idle-turn"],
+      }
+      : { action: "allow", status: "clean", reason: "no_match_full_coverage" },
+  });
+  const corrections = [];
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => textStream("下一步：我先查一下"),
+    coordinator,
+    onStreamViolation: (record) => { corrections.push(record); return true; },
+  });
+  const output = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-final-only",
+    messages: [{ role: "user", content: "continue" }],
+  }, {}));
+  assert.equal(output.some((chunk) => chunk.type === "text-delta"), false);
+  assert.equal(JSON.stringify(output).includes("我先查一下"), false);
+  assert.equal(output.at(-1)?.type, "finish");
+  assert.equal(output.at(-1)?.reason?.kind, "error");
+  assert.equal(output.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  assert.equal(corrections.length, 1);
+  assert.deepEqual(
+    coordinator.calls.map((call) => call.input.phase),
+    ["text_end", "done"],
+  );
+});
+
+test("DSH stream filter skips turn-final finalOnly adjudication when the turn calls a tool", async () => {
+  const coordinator = makeCoordinator({
+    check: async (input) => input.phase === "done"
+      ? {
+        action: "retry",
+        status: "violation",
+        reason: "deterministic_ttsr_condition_violation",
+        ruleIds: ["ttsr.no-idle-turn"],
+      }
+      : { action: "allow", status: "clean", reason: "no_match_full_coverage" },
+  });
+  const corrections = [];
+  const intent = "下一步：我先查一下";
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => chunksOf(
+      { type: "block-start", index: 0 },
+      { type: "text-delta", index: 0, text: intent },
+      { type: "block-end", index: 0, block: { type: "text", text: intent } },
+      { type: "block-start", index: 1 },
+      { type: "tool-call-delta", index: 1, id: "call-final-only", name: "read", argumentsDelta: "{}" },
+      {
+        type: "block-end",
+        index: 1,
+        block: { type: "tool-call", id: "call-final-only", name: "read", arguments: "{}" },
+      },
+      { type: "finish", reason: { kind: "tool-calls" } },
+    ),
+    coordinator,
+    onStreamViolation: (record) => { corrections.push(record); return true; },
+  });
+  const output = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-final-only-tool",
+    messages: [{ role: "user", content: "continue" }],
+  }, {}));
+  assert.equal(output.some((chunk) => chunk.type === "text-delta" && chunk.text === intent), true);
+  assert.equal(
+    output.some((chunk) => chunk.type === "block-end" && chunk.block?.type === "tool-call"),
+    true,
+  );
+  assert.equal(output.at(-1)?.reason?.kind, "tool-calls");
+  assert.equal(corrections.length, 0);
+  assert.deepEqual(coordinator.calls.map((call) => call.input.phase), ["text_end"]);
+});
+
+test("DSH stream filter adjudicates finalOnly text when the stream ends without finish", async () => {
+  const coordinator = makeCoordinator({
+    check: async (input) => input.phase === "done"
+      ? {
+        action: "retry",
+        status: "violation",
+        reason: "deterministic_ttsr_condition_violation",
+        ruleIds: ["ttsr.no-idle-turn"],
+      }
+      : { action: "allow", status: "clean", reason: "no_match_full_coverage" },
+  });
+  const corrections = [];
+  const intent = "下一步：我先查一下";
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => chunksOf(
+      { type: "block-start", index: 0 },
+      { type: "text-delta", index: 0, text: intent },
+      { type: "block-end", index: 0, block: { type: "text", text: intent } },
+    ),
+    coordinator,
+    onStreamViolation: (record) => { corrections.push(record); return true; },
+  });
+  const output = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-final-only-no-finish",
+    messages: [{ role: "user", content: "continue" }],
+  }, {}));
+  assert.equal(output.some((chunk) => chunk.type === "text-delta"), false);
+  assert.equal(output.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  assert.equal(corrections.length, 1);
+  assert.deepEqual(
+    coordinator.calls.map((call) => call.input.phase),
+    ["text_end", "done"],
+  );
+});
+
+test("DSH stream filter releases held text when finalOnly correction recovery is unavailable", async () => {
+  const coordinator = makeCoordinator({
+    check: async (input) => input.phase === "done"
+      ? {
+        action: "retry",
+        status: "violation",
+        reason: "deterministic_ttsr_condition_violation",
+        ruleIds: ["ttsr.no-idle-turn"],
+      }
+      : { action: "allow", status: "clean", reason: "no_match_full_coverage" },
+  });
+  const filter = createDshStreamFilter({
+    upstreamFactory: () => textStream("下一步：我先查一下"),
+    coordinator,
+  });
+  const output = await collect(filter({ id: "model" }, {
+    sessionId: "dsh-session-final-only-no-recovery",
+    messages: [{ role: "user", content: "continue" }],
+  }, {}));
+  assert.equal(output.some((chunk) => chunk.type === "text-delta"), true);
+  assert.equal(output.at(-1)?.reason?.kind, "stop");
 });
 
 test("DSH stream filter sends reply violations to correction without leaking text", async () => {
@@ -1409,6 +1550,35 @@ test("DSH request-error delegates unrelated errors and unowned supervisor errors
     { agent: { id: "s1" }, failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } }, next,
   ), undefined);
   assert.equal(nextCalls, 2);
+  plugin.dispose();
+});
+
+test("DSH request-finish retries supervisor blocks on DSH 0.4.0-rc.1 and delegates upstream failures", async () => {
+  const ctx = fakeCtx();
+  const plugin = dshPlugin.createDshPlugin(ctx, { env: {} });
+  const requestFinish = ctx.handlers.get("agent/request-finish");
+  assert.equal(typeof requestFinish, "function");
+  let nextCalls = 0;
+  const next = async () => { nextCalls += 1; return undefined; };
+  // Upstream failure in reason.failure.code is delegated.
+  assert.equal(await requestFinish(
+    { agent: { id: "s-finish" }, turn: 1, step: 1, reason: { kind: "error", failure: { code: "SERVER", message: "boom" } } }, next,
+  ), undefined);
+  // Supervisor block with recorded correction triggers retry.
+  plugin.streamCorrections.set("s-finish", {
+    reason: "retry_unsupported",
+    ruleIds: ["mem.x"],
+    reminder: null,
+    reviewTurnId: "t1",
+    count: 0,
+    pendingInject: false,
+    ts: Date.now(),
+  });
+  const action = await requestFinish(
+    { agent: { id: "s-finish" }, turn: 1, step: 1, reason: { kind: "error", failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } } }, next,
+  );
+  assert.deepEqual(action, { kind: "retry" });
+  assert.equal(nextCalls, 1);
   plugin.dispose();
 });
 

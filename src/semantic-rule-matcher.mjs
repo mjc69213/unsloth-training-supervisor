@@ -324,6 +324,20 @@ function nonInterruptiblePolicyReason(entry, activeScope = null, host = "unknown
   return null;
 }
 
+// finalOnly semantics (DSH): a rule marked finalOnly is adjudicated ONLY at
+// the turn-final checkpoint — the stream-end check the host emits when the
+// turn finished with no tool-call blocks. Per-block checks (text_end etc.)
+// skip it so a trailing intent sentence followed by a tool call is never
+// blocked mid-turn. The marker is host-scoped: only DSH emits the final
+// checkpoint, so on other hosts the flag is inert and behavior is unchanged.
+function isFinalOnlyEntry(entry, host) {
+  if (host !== "dsh") return false;
+  const value = readField(entry, ["finalOnly", "final_only", "final-only"]);
+  if (value === true) return true;
+  if (typeof value === "string") return value.trim().toLowerCase() === "true";
+  return false;
+}
+
 function isInterruptibleForScope(entry, activeScope, host = "unknown") {
   const scope = scopeMatches(entry, activeScope);
   if (!scope.matched) return { ok: false, reason: scope.reason };
@@ -1900,8 +1914,16 @@ export async function check(options = {}) {
   });
   const counts = { ...baseCounts, eligible_count: index.count };
   const eligible = [];
+  const finalOnlyCheck = options.finalOnlyCheck === true;
   for (const entry of index.entries) {
     if (entry.reviewable === false) {
+      counts.filtered_count += 1;
+      continue;
+    }
+    // finalOnly rules participate exclusively in the turn-final check; every
+    // other rule is excluded from it so already-adjudicated text is not
+    // re-judged (and re-counted) at stream end.
+    if (isFinalOnlyEntry(entry, host) !== finalOnlyCheck) {
       counts.filtered_count += 1;
       continue;
     }
