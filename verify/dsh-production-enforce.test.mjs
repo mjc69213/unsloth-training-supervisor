@@ -1533,7 +1533,7 @@ test("DSH text-scope retry is surfaced for bounded correction, not a silent turn
   assert.equal(seen[0].reminder, "Revise the answer to comply.");
 });
 
-test("DSH request-error delegates unrelated errors and unowned supervisor errors", async () => {
+test("DSH request-error delegates unrelated errors and synthesizes a bounded correction for unowned supervisor blocks", async () => {
   const ctx = fakeCtx();
   const plugin = dshPlugin.createDshPlugin(ctx, { env: {} });
   const requestError = ctx.handlers.get("agent/request-error");
@@ -1545,9 +1545,17 @@ test("DSH request-error delegates unrelated errors and unowned supervisor errors
   assert.equal(await requestError(
     { agent: { id: "s1" }, failure: { code: "SERVER", message: "boom" } }, next,
   ), undefined);
-  // A supervisor block with no recorded correction must not loop.
+  // A supervisor block with no recorded correction still retries via a bounded
+  // synthetic entry so the turn is never silently killed.
+  const action = await requestError(
+    { agent: { id: "s2" }, failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } }, next,
+  );
+  assert.deepEqual(action, { kind: "retry" });
+  assert.equal(plugin.streamCorrections.get("s2")?.pendingInject, true);
+  assert.equal(plugin.streamCorrections.get("s2")?.count, 1);
+  // With no session identity there is nothing to anchor a correction.
   assert.equal(await requestError(
-    { agent: { id: "s1" }, failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } }, next,
+    { failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } }, next,
   ), undefined);
   assert.equal(nextCalls, 2);
   plugin.dispose();
@@ -1579,6 +1587,21 @@ test("DSH request-finish retries supervisor blocks on DSH 0.4.0-rc.1 and delegat
   );
   assert.deepEqual(action, { kind: "retry" });
   assert.equal(nextCalls, 1);
+  // A supervisor block whose correction entry was lost (for example across a
+  // host reload) still retries via a bounded synthetic entry, so the turn is
+  // never silently killed.
+  const synthetic = await requestFinish(
+    { agent: { id: "s-finish-2" }, turn: 1, step: 1, reason: { kind: "error", failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } } }, next,
+  );
+  assert.deepEqual(synthetic, { kind: "retry" });
+  assert.equal(plugin.streamCorrections.get("s-finish-2")?.pendingInject, true);
+  assert.equal(plugin.streamCorrections.get("s-finish-2")?.count, 1);
+  // With no session identity there is nothing to anchor a correction, so the
+  // native handler still runs once more (upstream delegation).
+  assert.equal(await requestFinish(
+    { turn: 1, step: 1, reason: { kind: "error", failure: { code: "SUPERVISOR_4B_BLOCKED", message: "blocked" } } }, next,
+  ), undefined);
+  assert.equal(nextCalls, 2);
   plugin.dispose();
 });
 

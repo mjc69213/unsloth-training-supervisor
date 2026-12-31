@@ -1,6 +1,6 @@
 {
   "name": "supervisor-pi-omp-plugin",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "private": true,
   "type": "module",
   "description": "Versionable Pi/OMP/DSH plugin release package for the local supervisor: three-source rules, 4B-first streaming enforcement, deterministic timeout/error/deadline/breaker fallback, and observer extension entries.",
@@ -26,10 +26,14 @@
     "./enforce/dsh": "./adapters/dsh-production-enforce.mjs"
   },
   "pi": {
-    "extensions": ["./plugin/pi.mjs"]
+    "extensions": [
+      "./plugin/pi.mjs"
+    ]
   },
   "omp": {
-    "extensions": ["./plugin/omp.mjs"]
+    "extensions": [
+      "./plugin/omp.mjs"
+    ]
   },
   "dsh": {
     "bundle": {
@@ -38,7 +42,11 @@
   },
   "supervisorPlugin": {
     "manifest": "./plugin-manifest.json",
-    "hosts": ["pi", "omp", "dsh"]
+    "hosts": [
+      "pi",
+      "omp",
+      "dsh"
+    ]
   },
   "files": [
     "adapters",

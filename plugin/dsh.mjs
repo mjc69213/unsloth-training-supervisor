@@ -212,8 +212,24 @@ export function createDshPlugin(ctx, options = {}) {
     const failureCode = payload?.reason?.failure?.code ?? payload?.failure?.code;
     if (failureCode !== "SUPERVISOR_4B_BLOCKED") return next();
     const sessionId = sessionIdOf(payload) ?? payload?.agent?.id ?? null;
-    const entry = sessionId ? streamCorrections.get(sessionId) : null;
-    if (!entry) return next();
+    // Without a session identity there is nothing to anchor a correction, so
+    // delegate. Otherwise keep the turn alive even if the correction entry was
+    // lost (for example across a host reload): synthesize a bounded entry and
+    // let the existing counter/pendingInject path drive the retry.
+    if (!sessionId) return next();
+    let entry = streamCorrections.get(sessionId);
+    if (!entry) {
+      entry = {
+        reason: "blocked",
+        ruleIds: [],
+        reminder: null,
+        reviewTurnId: null,
+        count: 0,
+        pendingInject: false,
+        ts: Date.now(),
+      };
+      streamCorrections.set(sessionId, entry);
+    }
     entry.count += 1;
     entry.pendingInject = true;
     return { kind: "retry" };
