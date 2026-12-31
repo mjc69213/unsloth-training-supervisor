@@ -559,16 +559,106 @@ export function createDshStreamFilter({
         return true;
       };
 
+      // Turn-end marker gate (inverted default): when a request schedules tools
+      // and the turn ends with no structured tool-call block, require an explicit
+      // terminal marker at the end of the reply so intent-only prose cannot
+      // silently end the turn. The marker is stripped before chunks reach the host.
+      const TURN_END_MARKER_RE = /\[\[turn-end:(done|wait-user|wait-agent|blocked)\]\]\s*$/u;
+      const TURN_END_MARKER_GLOBAL_RE = /\s*\[\[turn-end:(?:done|wait-user|wait-agent|blocked)\]\]\s*$/u;
+      const turnSchedulesTools = Array.isArray(request?.tools) && request.tools.length > 0;
+      const stripTurnEndMarkerFromPending = () => {
+        // Handle markers split across multiple text-delta chunks by trimming
+        // the exact trailing match length from the tail deltas, plus block-end.
+        let lastTextIndex = -1;
+        for (const block of blocks.values()) {
+          if (block.type === "text") lastTextIndex = block.index;
+        }
+        const targetBlock = blocks.get(lastTextIndex);
+        const fullText = typeof targetBlock?.text === "string" ? targetBlock.text : "";
+        const match = fullText.match(TURN_END_MARKER_GLOBAL_RE);
+        if (!match) return;
+        let remaining = match[0].length;
+        for (let i = pending.length - 1; i >= 0; i -= 1) {
+          const item = pending[i];
+          if (!item || typeof item !== "object") continue;
+          if (item.type === "block-end" && item.block?.type === "text" && typeof item.block.text === "string") {
+            const stripped = item.block.text.replace(TURN_END_MARKER_GLOBAL_RE, "");
+            if (stripped !== item.block.text) {
+              pending[i] = { ...item, block: { ...item.block, text: stripped } };
+            }
+          } else if (remaining > 0 && item.type === "text-delta" && item.index === lastTextIndex && typeof item.text === "string") {
+            if (item.text.length <= remaining) {
+              remaining -= item.text.length;
+              pending[i] = { ...item, text: "" };
+            } else {
+              pending[i] = { ...item, text: item.text.slice(0, item.text.length - remaining) };
+              remaining = 0;
+            }
+          }
+        }
+      };
+
       // Turn-final text adjudication for finalOnly rules: runs once at stream
-      // end, only when the turn produced no tool-call block. Returns false when
-      // a finalOnly violation blocked the turn (blockedFinish already queued).
+      // end, only when the turn produced no tool-call block. Existing rule
+      // violations keep priority; the turn-end marker gate only backfills a
+      // clean reply that scheduled tools without calling any of them.
       const runFinalTextChecks = async () => {
         if (finalChecksDone) return true;
         finalChecksDone = true;
         if (turnHasToolCall()) return true;
-        for (const block of blocks.values()) {
-          if (block.type !== "text") continue;
+        const textBlocks = [...blocks.values()].filter((block) => block.type === "text");
+        let hasTurnEndMarker = false;
+        if (turnSchedulesTools && textBlocks.length > 0) {
+          const lastText = String(textBlocks.at(-1)?.text ?? "");
+          if (TURN_END_MARKER_RE.test(lastText)) {
+            hasTurnEndMarker = true;
+            stripTurnEndMarkerFromPending();
+            for (const block of textBlocks) {
+              if (typeof block.text === "string") {
+                block.text = block.text.replace(TURN_END_MARKER_GLOBAL_RE, "");
+              }
+            }
+          }
+        }
+        for (const block of textBlocks) {
           if (!(await applyBlock(block, "done", "text"))) return false;
+        }
+        if (turnSchedulesTools && textBlocks.length > 0 && !hasTurnEndMarker) {
+          const reason = "missing_turn_end_marker";
+          const reminder = "This turn has tools available but ended without a tool call or explicit turn-end marker. Either emit the real tool call now, or end the reply with [[turn-end:done]], [[turn-end:wait-user]], [[turn-end:wait-agent]], or [[turn-end:blocked]].";
+          let recoveryAvailable = true;
+          if (typeof onStreamViolation === "function") {
+            try {
+              if (onStreamViolation({
+                sessionId,
+                reviewTurnId,
+                scope: "text",
+                reason,
+                ruleIds: ["ttsr.no-idle-turn"],
+                reminder,
+              }) === false) recoveryAvailable = false;
+            } catch { recoveryAvailable = false; }
+          }
+          if (recoveryAvailable) {
+            safeLog({
+              action: "stop",
+              status: "blocked",
+              reason,
+              phase: "done",
+              scope: "text",
+            });
+            blockedReason = reason;
+            return false;
+          }
+          safeLog({
+            action: "stop",
+            status: "blocked",
+            reason: "turn_end_correction_exhausted",
+            phase: "done",
+            scope: "text",
+          });
+          blockedReason = "turn_end_correction_exhausted";
+          return false;
         }
         return true;
       };

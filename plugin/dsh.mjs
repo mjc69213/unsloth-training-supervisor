@@ -110,6 +110,7 @@ export function createDshPlugin(ctx, options = {}) {
             reason: record.reason ?? "blocked",
             ruleIds: Array.isArray(record.ruleIds) ? record.ruleIds : [],
             reminder: record.reminder ?? null,
+            scope: record.scope ?? null,
             reviewTurnId: record.reviewTurnId ?? null,
             count: prev?.count ?? 0,
             pendingInject: false,
@@ -200,7 +201,10 @@ export function createDshPlugin(ctx, options = {}) {
         const guidance = typeof entry.reminder === "string" && entry.reminder.trim()
           ? entry.reminder.replace(/\s+/gu, " ").trim().slice(0, 400)
           : `Revise the response to comply with the cited supervisor rules${cited ? ` (${cited})` : ""}.`;
-        return `[supervisor-reminder: correction] The previous response needs revision (${entry.reason}). ${guidance}`;
+        const turnEndHint = entry.scope === "text" || entry.reason === "missing_turn_end_marker"
+          ? " Either emit the real tool call now, or append one of: [[turn-end:done]], [[turn-end:wait-user]], [[turn-end:wait-agent]], [[turn-end:blocked]]."
+          : "";
+        return `[supervisor-reminder: correction] The previous response needs revision (${entry.reason}). ${guidance}${turnEndHint}`;
       },
     });
     if (typeof off === "function") disposers.push(off);
@@ -229,6 +233,9 @@ export function createDshPlugin(ctx, options = {}) {
         ts: Date.now(),
       };
       streamCorrections.set(sessionId, entry);
+    }
+    if (entry.count >= MAX_STREAM_CORRECTIONS) {
+      return next();
     }
     entry.count += 1;
     entry.pendingInject = true;

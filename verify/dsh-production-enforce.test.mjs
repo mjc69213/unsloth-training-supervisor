@@ -531,7 +531,7 @@ test("DSH plugin preserves native tool decisions when title streams interleave",
     };
     const mainStream = ctx.handlers.get("llm/stream")(
       mainRequest,
-      () => textStream("Main reply"),
+      () => textStream("Main reply\n[[turn-end:done]]"),
     );
     const iterator = mainStream[Symbol.asyncIterator]();
     const first = await iterator.next();
@@ -1705,4 +1705,64 @@ test("DSH passes two tool calls without creating supervisor deferrals", async ()
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("DSH turn-end marker gate blocks tool-scheduled text without marker and strips valid marker", async () => {
+  const coordinator = makeCoordinator();
+  const corrections = [];
+  const logs = [];
+  const blockedFilter = createDshStreamFilter({
+    upstreamFactory: () => textStream("验收报告已到，我先核对记忆里监督器与规则卡的旧口径，再给你最终结论。"),
+    coordinator,
+    log: (event, data) => logs.push({ event, ...data }),
+    onStreamViolation: (record) => { corrections.push(record); return true; },
+  });
+  const toolRequest = {
+    sessionId: "turn-end-1",
+    tools: [{ name: "read" }],
+    messages: [{ role: "user", content: "check" }],
+  };
+  const blocked = await collect(blockedFilter({ id: "model" }, toolRequest, {}));
+  assert.equal(blocked.some((chunk) => chunk.type === "text-delta"), false);
+  assert.equal(blocked.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  assert.match(String(blocked.at(-1)?.reason?.failure?.message), /missing_turn_end_marker/);
+  assert.equal(corrections.length, 1);
+  assert.equal(corrections[0].reason, "missing_turn_end_marker");
+
+  const allowedFilter = createDshStreamFilter({
+    upstreamFactory: () => textStream("已完成。\n[[turn-end:done]]"),
+    coordinator,
+    onStreamViolation: () => { throw new Error("must not block marked turn-end"); },
+  });
+  const allowed = await collect(allowedFilter({ id: "model" }, toolRequest, {}));
+  const deltas = allowed.filter((chunk) => chunk.type === "text-delta").map((chunk) => chunk.text).join("");
+  assert.equal(deltas.includes("[[turn-end:"), false);
+  assert.equal(deltas.includes("已完成。"), true);
+  assert.equal(allowed.at(-1)?.reason?.kind, "stop");
+
+  const splitFilter = createDshStreamFilter({
+    upstreamFactory: () => chunksOf(
+      { type: "block-start", index: 0 },
+      { type: "text-delta", index: 0, text: "已交付。\n[[turn-" },
+      { type: "text-delta", index: 0, text: "end:wait-user]]" },
+      { type: "block-end", index: 0, block: { type: "text", text: "已交付。\n[[turn-end:wait-user]]" } },
+      { type: "finish", reason: { kind: "stop" } },
+    ),
+    coordinator,
+    onStreamViolation: () => { throw new Error("must not block split marked turn-end"); },
+  });
+  const split = await collect(splitFilter({ id: "model" }, toolRequest, {}));
+  const splitDeltas = split.filter((chunk) => chunk.type === "text-delta").map((chunk) => chunk.text).join("");
+  assert.equal(splitDeltas, "已交付。");
+  assert.equal(split.at(-1)?.reason?.kind, "stop");
+
+  const exhaustedFilter = createDshStreamFilter({
+    upstreamFactory: () => textStream("还是没有标记"),
+    coordinator,
+    log: (event, data) => logs.push({ event, ...data }),
+    onStreamViolation: () => false,
+  });
+  const exhausted = await collect(exhaustedFilter({ id: "model" }, toolRequest, {}));
+  assert.equal(exhausted.at(-1)?.reason?.failure?.code, "SUPERVISOR_4B_BLOCKED");
+  assert.match(String(exhausted.at(-1)?.reason?.failure?.message), /turn_end_correction_exhausted/);
 });

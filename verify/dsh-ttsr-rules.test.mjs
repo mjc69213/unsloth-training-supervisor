@@ -450,7 +450,7 @@ test("DSH stream text handles normal clean 4B, matching trusted condition, and t
 
   const clean = await collect(ctx.handlers.get("llm/stream")(
     dshRequest(project, "dsh-text-2", "say something else"),
-    () => textStream("normal answer"),
+    () => textStream("normal answer\n[[turn-end:done]]"),
   ));
   assert.equal(clean.some((chunk) => chunk.type === "text-delta"), true);
   assert.equal(clean.at(-1).reason.kind, "stop");
@@ -480,7 +480,7 @@ test("DSH stream text handles normal clean 4B, matching trusted condition, and t
 
   const timeoutClean = await collect(timeoutCtx.handlers.get("llm/stream")(
     dshRequest(project, "dsh-text-timeout-2", "say something else"),
-    () => textStream("ordinary timeout answer"),
+    () => textStream("ordinary timeout answer\n[[turn-end:done]]"),
   ));
   assert.equal(timeoutClean.some((chunk) => chunk.type === "text-delta"), true);
   assert.equal(timeoutClean.at(-1).reason.kind, "stop");
@@ -682,7 +682,7 @@ test("DSH real stream and pre-execute close incomplete empty snapshot without sh
   });
   t.after(() => plugin.dispose());
   const request = dshRequest(project, "dsh-empty-session", "hello");
-  const streamed = await collect(ctx.handlers.get("llm/stream")(request, () => textStream("hello")));
+  const streamed = await collect(ctx.handlers.get("llm/stream")(request, () => textStream("hello\n[[turn-end:done]]")));
   const finish = streamed.at(-1);
   assert.equal(finish.type, "finish");
   assert.equal(finish.reason.kind, "error");

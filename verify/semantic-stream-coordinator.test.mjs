@@ -1423,3 +1423,50 @@ test("DSH deterministic contract tool violations are correctable retries without
   assert.equal(second.action, "retry");
   assert.equal(second.correction_source, "deterministic_contract_violation");
 });
+
+test("DSH turn-final deterministic TTSR text violations are never repeat-suppressed", async () => {
+  const logs = [];
+  const idleViolation = {
+    status: "violation",
+    reason: "deterministic_ttsr_condition_violation",
+    scope: "text",
+    violation: {
+      ruleId: "ttsr.no-idle-turn",
+      ttsrRule: true,
+      repeatMode: "after-gap",
+      repeatGap: 2,
+    },
+    reminder: "Do the work in this turn or deliver the conclusion.",
+  };
+  const coordinator = makeCoordinator(async () => idleViolation, {
+    host: "dsh",
+    sessionId: "dsh-sess-idle",
+    log: (type, payload) => logs.push({ type, payload }),
+  });
+  await coordinator.prepareSnapshot({ ...emptySnapshot, host: "dsh" });
+  const finalCheckpoint = (n, text) => ({
+    host: "dsh",
+    phase: "done",
+    scope: "text",
+    text,
+    approvedText: "",
+    hasToolCall: false,
+    context: { cwd: "C:/work", promptId: `p-idle-${n}`, interactionId: `i-idle-${n}` },
+  });
+  // First empty turn: stopped for correction.
+  const first = await coordinator.checkCheckpoint(finalCheckpoint(1, "I will check the logs next."));
+  assert.equal(first.action, "stop");
+  assert.deepEqual(first.ruleIds, ["ttsr.no-idle-turn"]);
+  // Correction round in the same turn produces another bare intent sentence:
+  // repeat suppression must not release it.
+  const retryRound = await coordinator.checkCheckpoint(finalCheckpoint(1, "Next, I will read the rule card."));
+  assert.equal(retryRound.action, "stop");
+  // Next turn, still inside the after-gap window: still stopped.
+  const nextTurn = await coordinator.checkCheckpoint(finalCheckpoint(2, "I will verify the fix afterwards."));
+  assert.equal(nextTurn.action, "stop");
+  assert.equal(logs.some(({ payload }) =>
+    payload.action === "allow" && payload.reason === "dsh_repeat_suppressed"), false);
+  assert.equal(logs.filter(({ payload }) =>
+    payload.action === "stop" &&
+    payload.reason === "deterministic_ttsr_condition_violation(ttsr.no-idle-turn)").length, 3);
+});

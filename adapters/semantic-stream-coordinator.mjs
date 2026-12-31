@@ -487,6 +487,13 @@ export function createSemanticStreamCoordinator(options = {}) {
       // the once/after-gap repeat-suppression map: a violating tool call must be
       // denied every time, never allowed on a second attempt.
       const deterministicScope = scope ?? baseLog?.scope ?? outcome.scope;
+      // Turn-final deterministic TTSR violations (finalOnly) are adjudicated
+      // once, at the stream-end checkpoint, so a correction round can produce
+      // the same bare intent sentence and end the turn again. Those turn-final
+      // violations must never be repeat-suppressed: bypass dshRuleDeliveries.
+      // The plugin correction cap bounds the retry loop.
+      const turnFinalDeterministic = deterministicScope === "text" &&
+        (phase === "done" || baseLog?.is_final === true);
       if (deterministicScope === "tool") {
         const confirmedToolCandidateId = confirmedCandidateIdOf(outcome);
         safeLog(log, "semantic_stream", {
@@ -521,7 +528,10 @@ export function createSemanticStreamCoordinator(options = {}) {
       const deliveryKey = `${meta?.rule_session_id ?? meta?.session_id ?? sessionId}:${violation.ruleId}`;
       const prior = dshRuleDeliveries.get(deliveryKey);
       let eligible = true;
-      if (prior) {
+      // A turn-final violation must stop this turn even when the same rule
+      // already delivered a correction in this session.
+      if (turnFinalDeterministic) eligible = true;
+      else if (prior) {
         if (repeatMode === "once") eligible = false;
         else if (repeatMode === "always") eligible = turnNumber - prior.turn >= 1;
         else eligible = turnNumber - prior.turn >= repeatGap;
